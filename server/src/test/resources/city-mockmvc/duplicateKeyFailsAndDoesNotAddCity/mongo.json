@@ -1,0 +1,12 @@
+{
+  "city": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "key": "city-pilot",
+      "name": "Existing city",
+      "localizedInfo": {}
+    }
+  ]
+}

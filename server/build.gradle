@@ -18,6 +18,7 @@ dependencyManagement {
 
 dependencies {
     implementation project(':common')
+    implementation project(':mass-scheduling')
     implementation project(':meilisearch:reader')
 
     implementation libs.spring.boot.starter.tomcat
@@ -44,7 +45,9 @@ dependencies {
     annotationProcessor libs.lombok
     annotationProcessor libs.lombok.mapstruct.binding
 
+    testImplementation 'com.tngtech.archunit:archunit:1.5.1'
     testImplementation libs.spring.security.test
+    testImplementation(testFixtures(project(':common')))
     testImplementation libs.spring.boot.starter.test
     testImplementation libs.spring.boot.starter.webmvc.test
     testImplementation libs.spring.boot.starter.restclient
@@ -139,11 +142,72 @@ tasks.register('generate inactive parish map v2 server', GenerateTask) {
     ])
 }
 
+tasks.register('generate mass schedule v2 server', GenerateTask) {
+    group = 'generation'
+    generatorName.set('spring')
+    inputSpec.set(file('openapi/imshaby-api/feature/mass/schedule/v2/openapi.yaml'))
+    outputDir.set(layout.buildDirectory.dir('openapi/generated'))
+    ignoreFileOverride.set(file('.openapi-generator-ignore'))
+    configOptions.set([
+            library: 'spring-boot',
+            invokerPackage: 'api_specification.by.imsha.server.mass_schedule.v2.server',
+            apiPackage: 'api_specification.by.imsha.server.mass_schedule.v2.server.api',
+            modelPackage: 'api_specification.by.imsha.server.mass_schedule.v2.server.model',
+            configPackage: 'api_specification.by.imsha.server.mass_schedule.v2.server.configuration',
+            basePackage: 'api_specification.by.imsha.server.mass_schedule.v2.server',
+            useOptional: 'true', openApiNullable: 'false', interfaceOnly: 'false',
+            sourceFolder: '', generateApiTests: 'false', generateModelTests: 'false',
+            generateBuilders: 'true', generatedConstructorWithRequiredArgs: 'true',
+            generatedConstructorWithAllArgs: 'true', useTags: 'true',
+            useSpringBoot4: 'true', useJackson3: 'true'
+    ])
+}
+
+def managementContracts = [
+        [feature: 'city/management', name: 'city_management'],
+        [feature: 'parish/management', name: 'parish_management'],
+        [feature: 'parish/relevance', name: 'parish_relevance'],
+        [feature: 'cors/management', name: 'cors_management'],
+        [feature: 'webhook/management', name: 'webhook_management']
+]
+
+def managementGenerators = managementContracts.collect { contract ->
+    def sources = layout.buildDirectory.dir("openapi/v2/${contract.name}")
+    sourceSets.main.java.srcDir(sources)
+    tasks.register("generate ${contract.name} v2 server", GenerateTask) {
+        group = 'generation'
+        generatorName.set('spring')
+        inputSpec.set(file("openapi/imshaby-api/feature/${contract.feature}/v2/openapi.yaml"))
+        inputs.file(file('openapi/imshaby-api/feature/common/errors.yaml'))
+        outputDir.set(sources)
+        cleanupOutput.set(true)
+        ignoreFileOverride.set(file('.openapi-generator-ignore'))
+        def generatedPackage = "api_specification.by.imsha.server.${contract.name}.v2.server"
+        invokerPackage.set(generatedPackage)
+        apiPackage.set("${generatedPackage}.api")
+        modelPackage.set("${generatedPackage}.model")
+        templateDir.set(file('openapi/templates/spring'))
+        inputs.dir(file('openapi/templates/spring'))
+        schemaMappings.set([WeekDate: 'java.time.LocalDate', LocalDateTimeInput: 'java.time.LocalDateTime'])
+        typeMappings.set(['string+imsha-locale': 'Locale', 'string+imsha-week-date': 'WeekDate',
+                          'string+imsha-local-date-time': 'LocalDateTimeInput'])
+        importMappings.set([Locale: 'java.util.Locale'])
+        configOptions.set([
+                configPackage: "${generatedPackage}.configuration".toString(), basePackage: generatedPackage.toString(),
+                library: 'spring-boot', sourceFolder: '', useOptional: 'false',
+                defaultToEmptyContainer: '?map', containerDefaultToNull: 'true',
+                openApiNullable: 'false', useTags: 'true', useSpringBoot4: 'true', useJackson3: 'true',
+                generateApiTests: 'false', generateModelTests: 'false'
+        ])
+    }
+}
 tasks.register('generate all') {
+    dependsOn managementGenerators
     group = "generation"
     dependsOn tasks.named('generate passwordless api adapter server'),
             tasks.named('generate auth server'),
-            tasks.named('generate inactive parish map v2 server')
+            tasks.named('generate inactive parish map v2 server'),
+            tasks.named('generate mass schedule v2 server')
 }
 
 tasks.named('compileJava') { dependsOn tasks.named('generate all') }

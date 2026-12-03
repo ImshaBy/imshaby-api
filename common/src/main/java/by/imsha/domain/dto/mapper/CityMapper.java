@@ -1,6 +1,6 @@
 package by.imsha.domain.dto.mapper;
 
-import by.imsha.domain.City;
+import by.imsha.infrastructure.persistence.city.entity.City;
 import by.imsha.domain.dto.CityInfo;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingTarget;

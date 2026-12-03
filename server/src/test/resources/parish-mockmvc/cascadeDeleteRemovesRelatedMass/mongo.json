@@ -1,0 +1,48 @@
+{
+  "mass": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "cityId": "city-1",
+      "parishId": "000000000000000000000001",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "3600"
+      },
+      "localizedInfo": {},
+      "deleted": false,
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "calendar": {
+        "dtstart": {
+          "$date": "2023-11-14T22:13:20.000Z"
+        },
+        "rrule": "FREQ=DAILY;UNTIL=20231114T221320Z",
+        "exdates": []
+      }
+    }
+  ],
+  "parish": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "state": "INITIAL",
+      "localizedInfo": {},
+      "updatePeriodInDays": 14,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2023-07-16T13:43:01Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T13:43:01Z"
+      },
+      "name": "St. Mary",
+      "cityId": "city-1",
+      "key": "st-mary",
+      "userId": "user-1"
+    }
+  ]
+}

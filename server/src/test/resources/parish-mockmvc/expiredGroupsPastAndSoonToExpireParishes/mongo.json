@@ -1,0 +1,40 @@
+{
+  "parish": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "state": "INITIAL",
+      "localizedInfo": {},
+      "updatePeriodInDays": 1,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2023-07-06T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T13:43:01Z"
+      },
+      "name": "St. Mary",
+      "key": "st-mary",
+      "cityId": "city-1"
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000002"
+      },
+      "state": "APPROVED",
+      "localizedInfo": {},
+      "updatePeriodInDays": 3,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2023-07-14T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T13:43:01Z"
+      },
+      "name": "St. Peter",
+      "key": "st-peter",
+      "cityId": "city-1"
+    }
+  ]
+}

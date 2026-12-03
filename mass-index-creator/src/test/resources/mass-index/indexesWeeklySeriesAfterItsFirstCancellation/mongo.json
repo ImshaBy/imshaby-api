@@ -1,0 +1,37 @@
+{
+  "city": [
+    {
+      "_id": "legacy-city",
+      "name": "Legacy city",
+      "key": "legacy-city"
+    }
+  ],
+  "mass": [
+    {
+      "_id": "legacy-weekly",
+      "cityId": "legacy-city",
+      "parishId": "legacy-parish",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "3600"
+      },
+      "deleted": false,
+      "calendar": {
+        "dtstart": {
+          "$date": "2026-11-13T05:45:00Z"
+        },
+        "rrule": "FREQ=WEEKLY;BYDAY=FR,SU",
+        "exdates": []
+      }
+    }
+  ],
+  "parish": [
+    {
+      "_id": "legacy-parish",
+      "name": "Legacy parish",
+      "key": "legacy-parish",
+      "cityId": "legacy-city",
+      "state": "APPROVED"
+    }
+  ]
+}

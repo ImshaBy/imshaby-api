@@ -1,0 +1,20 @@
+{
+  "city": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "key": "source-key",
+      "name": "Source city",
+      "localizedInfo": {}
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000002"
+      },
+      "key": "occupied-key",
+      "name": "Occupied city",
+      "localizedInfo": {}
+    }
+  ]
+}

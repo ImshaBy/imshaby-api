@@ -1,0 +1,61 @@
+{
+  "city": [
+    {
+      "_id": "pipeline-city",
+      "name": "Pipeline city",
+      "key": "pipeline-city"
+    }
+  ],
+  "mass": [
+    {
+      "_id": "pipeline-mass",
+      "cityId": "pipeline-city",
+      "parishId": "pipeline-parish",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "3600"
+      },
+      "deleted": false,
+      "calendar": {
+        "dtstart": {
+          "$date": "2026-11-14T08:45:00Z"
+        },
+        "rrule": "FREQ=WEEKLY;BYDAY=SA;UNTIL=20261121T084500Z",
+        "exdates": []
+      }
+    },
+    {
+      "_id": "pipeline-pending-mass",
+      "cityId": "pipeline-city",
+      "parishId": "pipeline-pending-parish",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "3600"
+      },
+      "deleted": false,
+      "calendar": {
+        "dtstart": {
+          "$date": "2026-11-14T06:00:00Z"
+        },
+        "rrule": "FREQ=WEEKLY;BYDAY=SA",
+        "exdates": []
+      }
+    }
+  ],
+  "parish": [
+    {
+      "_id": "pipeline-parish",
+      "name": "Pipeline parish",
+      "key": "pipeline-parish",
+      "cityId": "pipeline-city",
+      "state": "APPROVED"
+    },
+    {
+      "_id": "pipeline-pending-parish",
+      "name": "Pipeline pending parish",
+      "key": "pipeline-pending-parish",
+      "cityId": "pipeline-city",
+      "state": "PENDING"
+    }
+  ]
+}

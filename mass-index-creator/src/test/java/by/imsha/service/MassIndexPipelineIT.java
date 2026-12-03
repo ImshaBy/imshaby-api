@@ -1,20 +1,24 @@
 package by.imsha.service;
 
 import by.imsha.Application;
-import by.imsha.domain.City;
-import by.imsha.domain.Mass;
-import by.imsha.domain.Parish;
+import by.imsha.features.mass.index.MassIndexService;
 import by.imsha.meilisearch.reader.DefaultMeilisearchReader;
 import by.imsha.meilisearch.reader.MassSearchFilter;
-import by.imsha.repository.CityRepository;
-import by.imsha.repository.MassRepository;
-import by.imsha.repository.ParishRepository;
-import by.imsha.utils.DateTimeProvider;
+import by.imsha.testing.mongo.MongoData;
 import com.meilisearch.sdk.Client;
 import com.meilisearch.sdk.Config;
+import org.bson.Document;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Execution;
+import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.cache.CacheManager;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.GenericContainer;
@@ -22,14 +26,19 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import tools.jackson.databind.ObjectMapper;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers
-@SpringBootTest(classes = Application.class)
+@SpringBootTest(classes = {Application.class, MassIndexPipelineIT.FixedClockConfiguration.class})
+@Execution(ExecutionMode.SAME_THREAD)
 class MassIndexPipelineIT {
     private static final String MEILI_KEY = "pipeline-test-master-key";
     @Container static final GenericContainer<?> MONGO = new GenericContainer<>("mongo:7.0").withExposedPorts(27017);
@@ -46,57 +55,48 @@ class MassIndexPipelineIT {
         registry.add("meilisearch.reader.index-uid", () -> "mass-index-pipeline");
     }
 
-    @Autowired CityRepository cities;
-    @Autowired ParishRepository parishes;
-    @Autowired MassRepository masses;
+    @Autowired MongoTemplate mongo;
+    @Autowired CacheManager cacheManager;
     @Autowired MassIndexService indexService;
-    @Autowired DateTimeProvider dates;
     @Autowired ObjectMapper json;
 
+    @BeforeEach
+    void isolate() {
+        for (String collection : List.of("mass", "parish", "city")) {
+            mongo.getCollection(collection).deleteMany(new Document());
+        }
+        cacheManager.getCacheNames().forEach(name -> cacheManager.getCache(name).clear());
+    }
+
+    @MongoData("mass-index/indexesOnlyApprovedMassAndReaderFindsIt/mongo.json")
     @Test void indexesOnlyApprovedMassAndReaderFindsIt() {
-        City city = cities.save(City.builder().name("Pipeline city").key("pipeline-city").build());
-        Parish parish = new Parish();
-        parish.setName("Pipeline parish");
-        parish.setKey("pipeline-parish");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = new Mass();
-        mass.setCityId(city.getId());
-        mass.setParishId(parish.getId());
-        mass.setLangCode("be");
-        mass.setTime("08:00");
-        mass.setDays(new int[]{1, 2, 3, 4, 5, 6, 7});
-        mass = masses.save(mass);
-        Parish pending = new Parish();
-        pending.setName("Pipeline pending parish");
-        pending.setKey("pipeline-pending-parish");
-        pending.setCityId(city.getId());
-        pending.setState(Parish.State.PENDING);
-        pending = parishes.save(pending);
-        Mass pendingMass = new Mass();
-        pendingMass.setCityId(city.getId());
-        pendingMass.setParishId(pending.getId());
-        pendingMass.setLangCode("be");
-        pendingMass.setTime("09:00");
-        pendingMass.setDays(new int[]{1, 2, 3, 4, 5, 6, 7});
-        pendingMass = masses.save(pendingMass);
+        LocalDate today = LocalDate.of(2026, 11, 14);
+        LocalTime calendarTime = LocalTime.of(11, 45);
 
         indexService.updateIndex();
 
         var reader = new DefaultMeilisearchReader(new Client(new Config(
                 "http://" + MEILI.getHost() + ":" + MEILI.getMappedPort(7700), MEILI_KEY)),
                 "mass-index-pipeline", json);
-        LocalDate today = dates.today();
         var hits = reader.searchAllMasses(MassSearchFilter.builder()
-                .cityId(city.getId())
-                .dateTimeFrom(today.atStartOfDay().atOffset(ZoneOffset.ofHours(3)))
-                .dateTimeTo(today.atTime(LocalTime.MAX).atOffset(ZoneOffset.ofHours(3)))
+                .cityId("pipeline-city")
+                .dateTimeFrom(today.minusDays(1).atStartOfDay().atOffset(ZoneOffset.ofHours(3)))
+                .dateTimeTo(today.plusDays(7).atTime(LocalTime.MAX).atOffset(ZoneOffset.ofHours(3)))
                 .build()).hits();
-        assertThat(hits).extracting(item -> item.massId()).contains(mass.getId())
-                .doesNotContain(pendingMass.getId());
-        assertThat(hits).extracting(item -> item.parish().id()).contains(parish.getId())
-                .doesNotContain(pending.getId());
+        assertThat(hits).extracting(item -> item.massId()).containsExactly("pipeline-mass", "pipeline-mass");
+        assertThat(hits).extracting(item -> item.dateTime())
+                .containsExactlyInAnyOrder(today.atTime(calendarTime), today.plusDays(7).atTime(calendarTime));
+        assertThat(hits).extracting(item -> item.parish().id()).contains("pipeline-parish")
+                .doesNotContain("pipeline-pending-parish");
         assertThat(hits).extracting(item -> item.parish().state()).containsOnly("APPROVED");
+    }
+
+    @TestConfiguration
+    static class FixedClockConfiguration {
+        @Bean
+        @Primary
+        Clock fixedClock() {
+            return Clock.fixed(Instant.parse("2026-11-14T09:00:00Z"), ZoneId.of("Europe/Minsk"));
+        }
     }
 }

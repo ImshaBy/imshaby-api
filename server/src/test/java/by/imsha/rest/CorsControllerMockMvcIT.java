@@ -1,8 +1,8 @@
 package by.imsha.rest;
 
+import by.imsha.testing.mongo.MongoData;
 import by.imsha.Application;
-import by.imsha.domain.Cors;
-import by.imsha.repository.CorsConfigRepository;
+import by.imsha.infrastructure.persistence.cors.repository.CorsConfigRepository;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -43,26 +43,34 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"test", "qa"})
 @Execution(ExecutionMode.SAME_THREAD)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class CorsControllerMockMvcIT {
-    private static final String URL = "/api/cors";
+public class CorsControllerMockMvcIT {
+    protected String baseUrl() {
+        return "/api/cors";
+    }
+
     private static final String KEY = "TEST_API_KEY";
     @Container static final GenericContainer<?> MONGO = new GenericContainer<>("mongo:7.0").withExposedPorts(27017);
     static final WireMockServer IDENTITY = new WireMockServer(WireMockConfiguration.options().dynamicPort());
     static { IDENTITY.start(); }
     @AfterAll static void stopStub() { IDENTITY.stop(); }
     @DynamicPropertySource static void properties(DynamicPropertyRegistry registry) {
+        if (!IDENTITY.isRunning()) {
+            IDENTITY.start();
+        }
         registry.add("spring.mongodb.uri", () -> "mongodb://" + MONGO.getHost() + ":" + MONGO.getMappedPort(27017) + "/imshaby_cors_mockmvc");
         registry.add("fusionauth.url", IDENTITY::baseUrl);
         registry.add("fusionauthPublic.url", IDENTITY::baseUrl);
     }
-    @Autowired MockMvc mvc;
+    @Autowired protected MockMvc mvc;
     @Autowired CorsConfigRepository cors;
     @Autowired CacheManager caches;
     @Autowired ObjectMapper json;
+    private V1TestApi api;
     private String directory;
 
     @BeforeEach void isolate(TestInfo info) {
         directory = "cors-mockmvc/" + info.getTestMethod().orElseThrow().getName() + "/";
+        api = new V1TestApi(mvc, json);
         cors.deleteAll();
         caches.getCacheNames().forEach(name -> caches.getCache(name).clear());
         IDENTITY.resetAll();
@@ -70,46 +78,50 @@ class CorsControllerMockMvcIT {
     private String fixture(String name) throws Exception {
         return new ClassPathResource(directory + name).getContentAsString(StandardCharsets.UTF_8);
     }
-    private Cors saved(String origin) { return cors.save(Cors.builder().origin(origin).build()); }
     private void assertJson(MvcResult result, String id) throws Exception {
         assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", id)));
+                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", id).replace("/api/cors", baseUrl())));
     }
     @Test void createPersistsOrigin() throws Exception {
-        MvcResult result = mvc.perform(post(URL).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+        MvcResult result = mvc.perform(post(baseUrl()).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isCreated()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString());
         String id = body.path("id").asText();
         assertThat(id).matches("[0-9a-f]{24}");
         assertJson(result, id);
-        assertThat(cors.findById(id).orElseThrow().getOrigin()).isEqualTo("https://example.org");
+        assertThat(api.getEntity(baseUrl(), id).path("origin").asText()).isEqualTo("https://example.org");
     }
+    @MongoData("cors-mockmvc/getExistingOrigin/mongo.json")
     @Test void getExistingOrigin() throws Exception {
-        Cors entry = saved("https://example.org");
-        assertJson(mvc.perform(get(URL + "/" + entry.getId()).header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn(), entry.getId());
+        String entry = "000000000000000000000001";
+        assertJson(mvc.perform(get(baseUrl() + "/" + entry).header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn(), entry);
     }
     @Test void getMissingOrigin() throws Exception {
-        assertJson(mvc.perform(get(URL + "/000000000000000000000000").header("X-Api-Key", KEY)).andExpect(status().isNotFound()).andReturn(), "");
+        assertJson(mvc.perform(get(baseUrl() + "/000000000000000000000000").header("X-Api-Key", KEY)).andExpect(status().isNotFound()).andReturn(), "");
     }
+    @MongoData("cors-mockmvc/listOrigins/mongo.json")
     @Test void listOrigins() throws Exception {
-        Cors entry = saved("https://example.org");
-        MvcResult result = mvc.perform(get(URL).param("page", "0").param("size", "1").header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
-        assertJson(result, entry.getId());
+        String entry = "000000000000000000000001";
+        MvcResult result = mvc.perform(get(baseUrl()).param("page", "0").param("size", "1").header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
+        assertJson(result, entry);
     }
+    @MongoData("cors-mockmvc/updateOrigin/mongo.json")
     @Test void updateOrigin() throws Exception {
-        Cors entry = saved("https://old.example.org");
-        assertJson(mvc.perform(put(URL + "/" + entry.getId()).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
-                .andExpect(status().isOk()).andReturn(), entry.getId());
-        assertThat(cors.findById(entry.getId()).orElseThrow().getOrigin()).isEqualTo("https://example.org");
+        String entry = "000000000000000000000001";
+        assertJson(mvc.perform(put(baseUrl() + "/" + entry).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+                .andExpect(status().isOk()).andReturn(), entry);
+        assertThat(api.getEntity(baseUrl(), entry).path("origin").asText()).isEqualTo("https://example.org");
     }
+    @MongoData("cors-mockmvc/deleteOrigin/mongo.json")
     @Test void deleteOrigin() throws Exception {
-        Cors entry = saved("https://example.org");
-        assertJson(mvc.perform(delete(URL + "/" + entry.getId()).header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn(), entry.getId());
-        assertThat(cors.findById(entry.getId())).isEmpty();
+        String entry = "000000000000000000000001";
+        assertJson(mvc.perform(delete(baseUrl() + "/" + entry).header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn(), entry);
+        api.expectMissing(baseUrl(), entry);
+        assertThat(cors.count()).isZero();
     }
     @Test void anonymousCannotList() throws Exception {
-        mvc.perform(get(URL)).andExpect(status().isUnauthorized()).andDo(result -> {
+        mvc.perform(get(baseUrl())).andExpect(status().isUnauthorized()).andDo(result -> {
             assertThat(result.getResponse().getHeader("WWW-Authenticate")).isEqualTo("Bearer");
             assertThat(result.getResponse().getContentAsString()).isEmpty();
         });
@@ -117,65 +129,78 @@ class CorsControllerMockMvcIT {
 
     @Test void updateMissingOriginDoesNotCreateIt() throws Exception {
         String id = "000000000000000000000000";
-        mvc.perform(put(URL + "/" + id).header("X-Api-Key", KEY)
+        mvc.perform(put(baseUrl() + "/" + id).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isNotFound());
+        api.assertEmptyPage(baseUrl());
         assertThat(cors.count()).isZero();
     }
 
+    @MongoData("cors-mockmvc/deleteMissingOriginDoesNotChangeCollection/mongo.json")
     @Test void deleteMissingOriginDoesNotChangeCollection() throws Exception {
-        Cors existing = saved("https://example.org");
-        mvc.perform(delete(URL + "/000000000000000000000000").header("X-Api-Key", KEY))
+        String existing = "000000000000000000000001";
+        JsonNode original = api.getEntity(baseUrl(), existing);
+        mvc.perform(delete(baseUrl() + "/000000000000000000000000").header("X-Api-Key", KEY))
                 .andExpect(status().isNotFound());
-        assertThat(cors.findAll()).containsExactly(existing);
+        assertThat(api.page(baseUrl()).path("content")).containsExactly(original);
     }
 
     @Test void emptyOriginIsRejectedWithoutPersisting() throws Exception {
-        mvc.perform(post(URL).header("X-Api-Key", KEY)
+        mvc.perform(post(baseUrl()).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
+        api.assertEmptyPage(baseUrl());
         assertThat(cors.count()).isZero();
     }
 
     @Test void missingOriginIsRejectedWithoutPersisting() throws Exception {
-        mvc.perform(post(URL).header("X-Api-Key", KEY)
+        mvc.perform(post(baseUrl()).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
+        api.assertEmptyPage(baseUrl());
         assertThat(cors.count()).isZero();
     }
 
+    @MongoData("cors-mockmvc/duplicateOriginIsRejectedWithoutPersistingAnotherEntry/mongo.json")
     @Test void duplicateOriginIsRejectedWithoutPersistingAnotherEntry() throws Exception {
-        Cors existing = saved("https://example.org");
-        mvc.perform(post(URL).header("X-Api-Key", KEY)
+        String existing = "000000000000000000000001";
+        JsonNode original = api.getEntity(baseUrl(), existing);
+        mvc.perform(post(baseUrl()).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isInternalServerError());
-        assertThat(cors.findAll()).containsExactly(existing);
+        assertThat(api.page(baseUrl()).path("content")).containsExactly(original);
+        assertThat(cors.count()).isEqualTo(1);
     }
 
+    @MongoData("cors-mockmvc/missingOriginOnUpdateKeepsStoredValue/mongo.json")
     @Test void missingOriginOnUpdateKeepsStoredValue() throws Exception {
-        Cors existing = saved("https://example.org");
-        mvc.perform(put(URL + "/" + existing.getId()).header("X-Api-Key", KEY)
+        String existing = "000000000000000000000001";
+        mvc.perform(put(baseUrl() + "/" + existing).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isOk());
-        assertThat(cors.findById(existing.getId()).orElseThrow().getOrigin()).isEqualTo("https://example.org");
+        assertThat(api.getEntity(baseUrl(), existing).path("origin").asText()).isEqualTo("https://example.org");
+        assertThat(cors.findById(existing).orElseThrow().getOrigin()).isEqualTo("https://example.org");
     }
 
+    @MongoData("cors-mockmvc/emptyOriginOnUpdateIsRejectedWithoutChangingStoredValue/mongo.json")
     @Test void emptyOriginOnUpdateIsRejectedWithoutChangingStoredValue() throws Exception {
-        Cors existing = saved("https://example.org");
-        mvc.perform(put(URL + "/" + existing.getId()).header("X-Api-Key", KEY)
+        String existing = "000000000000000000000001";
+        mvc.perform(put(baseUrl() + "/" + existing).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(cors.findById(existing.getId()).orElseThrow().getOrigin()).isEqualTo("https://example.org");
+        assertThat(api.getEntity(baseUrl(), existing).path("origin").asText()).isEqualTo("https://example.org");
+        assertThat(cors.findById(existing).orElseThrow().getOrigin()).isEqualTo("https://example.org");
     }
 
+    @MongoData("cors-mockmvc/listOriginsPaginatesWithoutDuplicates/mongo.json")
     @Test void listOriginsPaginatesWithoutDuplicates() throws Exception {
-        Cors one = saved("https://one.example.org");
-        Cors two = saved("https://two.example.org");
-        MvcResult first = mvc.perform(get(URL).param("page", "0").param("size", "1")
+        String one = "000000000000000000000001";
+        String two = "000000000000000000000002";
+        MvcResult first = mvc.perform(get(baseUrl()).param("page", "0").param("size", "1")
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
-        MvcResult second = mvc.perform(get(URL).param("page", "1").param("size", "1")
+        MvcResult second = mvc.perform(get(baseUrl()).param("page", "1").param("size", "1")
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
-        MvcResult complete = mvc.perform(get(URL).param("page", "0").param("size", "2")
+        MvcResult complete = mvc.perform(get(baseUrl()).param("page", "0").param("size", "2")
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
         JsonNode firstPage = json.readTree(first.getResponse().getContentAsString());
         JsonNode secondPage = json.readTree(second.getResponse().getContentAsString());
@@ -190,20 +215,20 @@ class CorsControllerMockMvcIT {
         JsonNode completePage = json.readTree(complete.getResponse().getContentAsString());
         assertThat(List.of(completePage.path("content").get(0).path("id").asText(),
                         completePage.path("content").get(1).path("id").asText()))
-                .containsExactlyInAnyOrder(one.getId(), two.getId());
-        assertThat(List.of(one.getId(), two.getId())).contains(firstPage.path("content").get(0).path("id").asText(),
+                .containsExactlyInAnyOrder(one, two);
+        assertThat(List.of(one, two)).contains(firstPage.path("content").get(0).path("id").asText(),
                 secondPage.path("content").get(0).path("id").asText());
     }
 
     @Test void storedOriginAllowsCredentialedPreflightAfterCreate() throws Exception {
         String origin = "https://dynamic.example.org";
-        mvc.perform(options(URL).header("Origin", origin)
+        mvc.perform(options(baseUrl()).header("Origin", origin)
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isForbidden());
-        mvc.perform(post(URL).header("X-Api-Key", KEY)
+        mvc.perform(post(baseUrl()).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isCreated());
-        mvc.perform(options(URL).header("Origin", origin)
+        mvc.perform(options(baseUrl()).header("Origin", origin)
                         .header("Access-Control-Request-Method", "GET"))
                 .andExpect(status().isOk())
                 .andDo(result -> {
@@ -212,23 +237,25 @@ class CorsControllerMockMvcIT {
                 });
     }
 
+    @MongoData("cors-mockmvc/updateAndDeleteInvalidateDynamicCorsCache/mongo.json")
     @Test void updateAndDeleteInvalidateDynamicCorsCache() throws Exception {
         String oldOrigin = "https://old.example.org";
         String newOrigin = "https://new.example.org";
-        Cors entry = saved(oldOrigin);
+        String entry = "000000000000000000000001";
         assertPreflight(oldOrigin, 200);
-        mvc.perform(put(URL + "/" + entry.getId()).header("X-Api-Key", KEY)
+        mvc.perform(put(baseUrl() + "/" + entry).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isOk());
         assertPreflight(oldOrigin, 403);
         assertPreflight(newOrigin, 200);
-        mvc.perform(delete(URL + "/" + entry.getId()).header("X-Api-Key", KEY))
+        mvc.perform(delete(baseUrl() + "/" + entry).header("X-Api-Key", KEY))
                 .andExpect(status().isOk());
         assertPreflight(newOrigin, 403);
+        assertThat(cors.count()).isZero();
     }
 
     private void assertPreflight(String origin, int expectedStatus) throws Exception {
-        MvcResult result = mvc.perform(options(URL).header("Origin", origin)
+        MvcResult result = mvc.perform(options(baseUrl()).header("Origin", origin)
                         .header("Access-Control-Request-Method", "GET"))
                 .andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(expectedStatus);

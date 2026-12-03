@@ -1,13 +1,9 @@
 package by.imsha.rest;
 
-import by.imsha.domain.City;
-import by.imsha.domain.LocalizedCity;
+import by.imsha.infrastructure.persistence.city.entity.City;
 import by.imsha.domain.dto.CityInfo;
 import by.imsha.domain.dto.LocalizedCityInfo;
 import by.imsha.domain.dto.UpdateEntityInfo;
-import by.imsha.domain.dto.mapper.CityMapper;
-import by.imsha.exception.ResourceNotFoundException;
-import by.imsha.service.CityService;
 import by.imsha.utils.Constants;
 import by.imsha.validation.common.AvailableLocale;
 import jakarta.servlet.http.HttpServletRequest;
@@ -29,12 +25,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
-
 import java.util.Enumeration;
-import java.util.HashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
+import by.imsha.features.city.management.service.CityManagementService;
 
 /*
  * Demonstrates how to set up RESTful API endpoints using Spring MVC
@@ -47,23 +42,12 @@ import java.util.Locale;
 public class CityController {
 
     @Autowired
-    private CityService cityService;
-
-    @Autowired
-    private CityMapper cityMapper;
+    private CityManagementService managementService;
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ResponseEntity<City> createCity(@RequestBody CityInfo city) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        this.cityService.createCity(
-                                City.builder()
-                                        .name(city.getName())
-                                        .key(city.getKey())
-                                        .build()
-                        )
-                );
+        return ResponseEntity.status(HttpStatus.CREATED).body(managementService.createCity(city));
     }
 
     @PutMapping("/{cityId}/lang/{locale}")
@@ -71,21 +55,7 @@ public class CityController {
                                                                 final @PathVariable("cityId") String id,
                                                                 final @AvailableLocale(field = "locale", message = "CITY.002")
                                                                 @PathVariable("locale") Locale locale) {
-        final City city = this.cityService.retrieveCityForUpdate(id)
-                .orElseThrow(ResourceNotFoundException::new);
-
-        final LocalizedCity localizedCity = new LocalizedCity(locale.getLanguage(), id, cityInfo.getName());
-        // hack to support backward compatibility
-        if (city.getLocalizedInfo() == null) {
-            city.setLocalizedInfo(new HashMap<>());
-        }
-        city.getLocalizedInfo().put(locale.getLanguage(), localizedCity);
-
-        final City updatedCity = this.cityService.updateCity(city);
-
-        return ResponseEntity.ok(
-                new UpdateEntityInfo(updatedCity.getId(), UpdateEntityInfo.STATUS.UPDATED)
-        );
+        return ResponseEntity.ok(managementService.createLocalizedCity(cityInfo, id, locale));
     }
 
     @GetMapping
@@ -93,47 +63,23 @@ public class CityController {
             final @Min(0) @RequestParam(value = "page", defaultValue = Constants.DEFAULT_PAGE_NUM) int page,
             final @Min(1) @RequestParam(value = "size", defaultValue = Constants.DEFAULT_PAGE_SIZE) int size,
             final HttpServletRequest request) {
-
         logHeaders(request);
-
-        return ResponseEntity.ok(
-                this.cityService.getAllCities(page, size)
-        );
+        return ResponseEntity.ok(managementService.getAllCity(page, size));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<City> getCity(final @PathVariable("id") String id) {
-        return ResponseEntity.ok(
-                this.cityService.retrieveCity(id)
-                        .orElseThrow(ResourceNotFoundException::new)
-        );
+        return ResponseEntity.ok(managementService.getCity(id));
     }
 
     @PutMapping("/{id}")
     public ResponseEntity<UpdateEntityInfo> updateCity(final @PathVariable("id") String id, final @RequestBody CityInfo cityInfo) {
-        final City city = this.cityService.retrieveCityForUpdate(id)
-                .orElseThrow(ResourceNotFoundException::new);
-
-        cityMapper.updateCityFromDTO(cityInfo, city);
-
-        final City updatedCity = this.cityService.updateCity(city);
-
-        return ResponseEntity.ok(
-                new UpdateEntityInfo(updatedCity.getId(), UpdateEntityInfo.STATUS.UPDATED)
-        );
+        return ResponseEntity.ok(managementService.updateCity(id, cityInfo));
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<UpdateEntityInfo> deleteCity(final @PathVariable("id") String id) {
-        if (!this.cityService.retrieveCity(id).isPresent()) {
-            throw new ResourceNotFoundException();
-        }
-
-        this.cityService.removeCity(id);
-
-        return ResponseEntity.ok(
-                new UpdateEntityInfo(id, UpdateEntityInfo.STATUS.DELETED)
-        );
+        return ResponseEntity.ok(managementService.deleteCity(id));
     }
 
     //TODO выяснить для чего, и отрефакторить

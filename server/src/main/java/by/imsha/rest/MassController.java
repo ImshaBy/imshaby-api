@@ -1,31 +1,23 @@
 package by.imsha.rest;
 
-import by.imsha.domain.Mass;
-import by.imsha.domain.Parish;
+import by.imsha.domain.DeprecatedMass;
+import by.imsha.infrastructure.persistence.parish.entity.Parish;
 import by.imsha.domain.dto.*;
-import by.imsha.domain.dto.mapper.MassInfoMapper;
 import by.imsha.exception.InvalidDateIntervalException;
 import by.imsha.exception.ResourceNotFoundException;
-import by.imsha.mapper.MassCoordinatesMapper;
-import by.imsha.meilisearch.model.SearchResultItem;
-import by.imsha.meilisearch.reader.MassSearchFilter;
-import by.imsha.meilisearch.reader.MeilisearchReader;
-import by.imsha.meilisearch.reader.SearchResult;
+import by.imsha.features.mass.map.MassMapService;
+import by.imsha.features.mass.week.IndexedMassWeekService;
 import by.imsha.properties.ImshaProperties;
 import by.imsha.rest.dto.MassCoordinatesResponse;
-import by.imsha.rest.dto.MassCoordinatesResponse.UnapprovedParish;
-import by.imsha.service.DefaultCityService;
-import by.imsha.service.MassService;
-import by.imsha.service.ParishService;
-import by.imsha.service.ScheduleFactory;
+import by.imsha.features.city.selection.DefaultCityService;
+import by.imsha.service.DeprecatedMassService;
+import by.imsha.domain.parish.service.ParishDomainService;
 import by.imsha.utils.DateTimeProvider;
 import by.imsha.utils.UserLocaleHolder;
-import lombok.extern.slf4j.Slf4j;
+import jakarta.validation.Valid;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.cache.annotation.Cacheable;
-import org.springframework.context.annotation.Lazy;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,9 +25,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.*;
 import java.util.*;
-import java.util.stream.Collectors;
 
-import static java.util.Objects.isNull;
 
 
 /**
@@ -44,24 +34,16 @@ import static java.util.Objects.isNull;
 
 @RestController
 @RequestMapping(value = "/api/mass")
-@Slf4j
 public class MassController {
 
-    //TODO всюду используется зона +3 (нужно хорошо всё обдумать и отрефакторить)
-    private static final ZoneOffset BEL_ZONE_OFFSET = ZoneOffset.ofHours(3);
+    @Autowired
+    private DeprecatedMassService deprecatedMassService;
 
     @Autowired
-    private MassService massService;
-
-
-    @Autowired
-    private ParishService parishService;
+    private ParishDomainService parishService;
 
     @Autowired
     private DefaultCityService defaultCityService;
-
-    @Autowired
-    private ScheduleFactory scheduleFactory;
 
     @Autowired
     private DateTimeProvider dateTimeProvider;
@@ -70,41 +52,30 @@ public class MassController {
     private ImshaProperties imshaProperties;
 
     @Autowired
-    private MeilisearchReader meilisearchReader;
+    private MassMapService massMapService;
 
     @Autowired
-    private MassInfoMapper massInfoMapper;
-
-    @Autowired
-    MassCoordinatesMapper massCoordinatesResponseMapper;
-
-    @Autowired
-    @Lazy
-    MassController self;
+    private IndexedMassWeekService indexedMassWeekService;
 
     @PostMapping
-    public ResponseEntity<Mass> createMass(@RequestBody final Mass mass) {
+    public ResponseEntity<DeprecatedMass> createMass(@Valid @RequestBody final DeprecatedMass mass) {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
-                .body(massService.createMass(mass));
+                .body(deprecatedMassService.createMass(mass));
     }
 
     @GetMapping("/{massId}")
-    public ResponseEntity<Mass> retrieveMass(@PathVariable("massId") final String id) {
-        return massService.getMass(id)
+    public ResponseEntity<DeprecatedMass> retrieveMass(@PathVariable("massId") final String id) {
+        return deprecatedMassService.getMass(id)
                 .map(ResponseEntity::ok)
                 .orElseThrow(() -> new ResourceNotFoundException("resource not found"));
     }
 
     @PutMapping("/{massId}")
-    public ResponseEntity<UpdateEntityInfo> updateMass(@PathVariable("massId") String id, @RequestBody Mass mass) {
-        //из-за кэша не переделывал проверку на existsById
-        if (!this.massService.getMass(id).isPresent()) {
-            throw new ResourceNotFoundException("resource not found");
-        }
-
+    public ResponseEntity<UpdateEntityInfo> updateMass(@PathVariable("massId") String id,
+                                                       @Valid @RequestBody DeprecatedMass mass) {
         mass.setId(id);
-        final Mass updatedMass = this.massService.updateMass(mass);
+        final DeprecatedMass updatedMass = deprecatedMassService.updateMass(mass);
 
         return ResponseEntity.ok(
                 new UpdateEntityInfo(updatedMass.getId(), UpdateEntityInfo.STATUS.UPDATED)
@@ -114,15 +85,7 @@ public class MassController {
 
     @PutMapping("/refresh/{massId}")
     public ResponseEntity<UpdateEntityInfo> refreshMass(@PathVariable("massId") final String id, @RequestBody(required = false) UpdateMassInfo massInfo) {
-        final Mass massToUpdate = this.massService.getMass(id)
-                .orElseThrow(() -> new ResourceNotFoundException("resource not found"));
-
-        if (massInfo == null) {
-            massInfo = new UpdateMassInfo();
-        }
-        //TODO переделать мапперы на componentModel = "spring"
-        massInfoMapper.updateMassFromDTO(massInfo, massToUpdate);
-        final Mass updatedMass = this.massService.updateMass(massToUpdate);
+        final DeprecatedMass updatedMass = deprecatedMassService.refreshMass(id, massInfo);
 
         return ResponseEntity.ok(
                 new UpdateEntityInfo(updatedMass.getId(), UpdateEntityInfo.STATUS.UPDATED)
@@ -134,7 +97,7 @@ public class MassController {
     @PutMapping(params = "parishId")
     public ResponseEntity<UpdateEntitiesInfo> refreshMasses(@RequestParam("parishId") String parishId) {
 
-        Parish parish = parishService.getParish(parishId).orElseThrow(ResourceNotFoundException::new);
+        Parish parish = parishService.getParishForUpdate(parishId).orElseThrow(ResourceNotFoundException::new);
         parish.setLastConfirmRelevance(dateTimeProvider.nowSystemDefaultZone());
         parishService.updateParish(parish);
 
@@ -147,10 +110,7 @@ public class MassController {
 
     @DeleteMapping("/{massId}")
     public ResponseEntity<UpdateEntityInfo> removeMass(@PathVariable("massId") String id) {
-        final Mass mass = this.massService.getMass(id)
-                .orElseThrow(() -> new ResourceNotFoundException("resource not found"));
-
-        this.massService.removeMass(mass);
+        deprecatedMassService.removeMass(id);
 
         return ResponseEntity.ok(
                 new UpdateEntityInfo(id, UpdateEntityInfo.STATUS.DELETED)
@@ -163,14 +123,11 @@ public class MassController {
                                                                            @RequestParam("from") LocalDate fromDate,
                                                                            @DateTimeFormat(pattern = "dd-MM-yyyy")
                                                                            @RequestParam(name = "to", required = false) LocalDate toDate) {
-        Mass mass = this.massService.getMass(id)
-                .orElseThrow(() -> new ResourceNotFoundException("resource not found"));
-
         if (toDate != null && fromDate.isAfter(toDate)) {
             throw new InvalidDateIntervalException("Invalid dates", "from", "MASS.012");
         }
 
-        Triple<String, String, String> removalResult = this.massService.removeMass(mass, fromDate, toDate);
+        Triple<String, String, String> removalResult = deprecatedMassService.removeMassInterval(id, fromDate, toDate);
         List<UpdateEntityInfo> updateEntityInfos = new ArrayList<>();
         String infoId = removalResult.getLeft();
         if (infoId != null) {
@@ -193,10 +150,10 @@ public class MassController {
             throw new ResourceNotFoundException("resource not found");
         }
 
-        final List<Mass> deletedMasses = this.massService.removeMasses(parishId);
+        final List<String> deletedIds = deprecatedMassService.removeMasses(parishId);
 
         return ResponseEntity.ok(
-                new UpdateEntitiesInfo(deletedMasses.stream().map(Mass::getId).collect(Collectors.toList()),
+                new UpdateEntitiesInfo(deletedIds,
                         UpdateEntitiesInfo.STATUS.DELETED)
         );
     }
@@ -210,30 +167,8 @@ public class MassController {
                                                        OffsetDateTime dateTimeTo
     ) {
 
-        if (dateTimeTo == null) {
-            //конец дня в РБ
-            dateTimeTo = OffsetDateTime.of(
-                    dateTimeFrom.withOffsetSameInstant(BEL_ZONE_OFFSET).toLocalDate(),
-                    LocalTime.MAX,
-                    BEL_ZONE_OFFSET
-            );
-        }
-
-        return ResponseEntity.ok().body(
-                massCoordinatesResponseMapper.map(
-                        meilisearchReader.searchNearestMasses(MassSearchFilter.builder()
-                                .dateTimeFrom(dateTimeFrom)
-                                .dateTimeTo(dateTimeTo)
-                                .build()),
-                        self.getUnapprovedParishes(UserLocaleHolder.getUserLocale().orElse(""))
-                )
-        );
-    }
-
-    @Cacheable(cacheNames = "unapprovedParishes", key = "#locale", sync = true)
-    public List<UnapprovedParish> getUnapprovedParishes(String locale) {
-        return massCoordinatesResponseMapper.mapUnapprovedParishes(
-                parishService.findAllNotApprovedAndNotDisabled(), locale);
+        return ResponseEntity.ok(massMapService.search(dateTimeFrom, dateTimeTo,
+                UserLocaleHolder.getUserLocale().orElse("")));
     }
 
     @GetMapping("/week-indexed")
@@ -246,36 +181,7 @@ public class MassController {
                                                                   @RequestParam(value = "massLang", required = false) String massLang,
                                                                   //TODO show pending немного не вписывается, либо добавляем его в SearchRecord
                                                                   @RequestHeader(name = "x-show-pending", required = false, defaultValue = "false") boolean showPending) {
-        final LocalDate dateFrom = Optional.ofNullable(date).orElseGet(dateTimeProvider::today);
-        //за 7 дней (неделю), включая дату dateFrom
-        final LocalDate dateTo = dateFrom.plusDays(6);
-        final Boolean rorate = rorateOnly ? true : null;
-        final Boolean online = onlineOnly ? true : null;
-        cityId = defaultCityService.getCityIdOrDefault(cityId);
-
-        final SearchResult searchResult = meilisearchReader.searchAllMasses(MassSearchFilter.builder()
-                .dateTimeFrom(LocalDateTime.of(dateFrom, LocalTime.MIN).atOffset(BEL_ZONE_OFFSET))
-                .dateTimeTo(LocalDateTime.of(dateTo, LocalTime.MAX).atOffset(BEL_ZONE_OFFSET))
-                .cityId(cityId)
-                .parishId(parishId)
-                .lang(massLang)
-                .rorate(rorate)
-                .online(online)
-                .build());
-
-        final List<SearchResultItem> resultItems = searchResult.hits();
-        final Map<String, Map<String, Integer>> facetDistribution = searchResult.facetDistribution();
-
-        final MassSchedule massSchedule = scheduleFactory.build(dateFrom, resultItems);
-
-        massSchedule.createSchedule();
-
-        final MassNav massNav = massService.buildMassNavigationByFacetDistribution(cityId, parishId, onlineOnly,
-                massLang, rorateOnly, facetDistribution);
-
-        massSchedule.setNav(massNav);
-
-        return ResponseEntity.ok().body(massSchedule);
+        return ResponseEntity.ok(indexedMassWeekService.search(cityId, date, parishId, onlineOnly, rorateOnly, massLang));
     }
 
     @GetMapping("/week")
@@ -288,69 +194,22 @@ public class MassController {
                                                    @RequestParam(value = "massLang", required = false) String massLang,
                                                    @RequestHeader(name = "x-show-pending", required = false, defaultValue = "false") boolean showPending) {
 
-        List<Mass> masses;
-        if (StringUtils.isNotEmpty(parishId)) {
-            Optional<Parish> parishOptional = parishService.getParish(parishId);
-
-            if (!showPending) {
-                //только APPROVED
-                parishOptional = parishOptional.filter(parish -> Parish.State.APPROVED == parish.getState());
-            }
-
-            if (parishOptional.isPresent()) {
-                cityId = parishOptional.get().getCityId();
-                masses = this.massService.getMassByParish(parishId);
-            } else {
-                masses = Collections.emptyList();
-            }
-        } else {
+        LocalDate startDate = day == null ? dateTimeProvider.today() : day;
+        if (StringUtils.isEmpty(parishId)) {
             cityId = defaultCityService.getCityIdOrDefault(cityId);
-            masses = this.massService.getMassByCity(cityId); // TODO filter by date as well
-
-            if (!showPending) {
-                final Set<String> notApprovedParishIds = parishService.getNotApprovedParishIds(cityId);
-                masses = masses.stream().filter(mass -> !notApprovedParishIds.contains(mass.getParishId()))
-                        .collect(Collectors.toList());
-            }
         }
-
-        if (online) {
-            masses = massService.filterOutOnlyOnline(masses);
-        }
-
-        if (StringUtils.isNotEmpty(massLang)) {
-            masses = massService.filterByMassLang(masses, massLang);
-        }
-
-        if (rorate) {
-            masses = massService.filterOutRorateOnly(masses);
-        }
-
-        final LocalDate startDate = isNull(day) ? dateTimeProvider.today() : day;
-
-        final MassSchedule massHolder = scheduleFactory.build(masses, startDate);
-
-        massHolder.createSchedule();
-
-        final MassNav massFilters = massService.buildMassNavigation(massHolder, cityId, parishId, Boolean.toString(online), massLang,
-                rorate);
-
-        massHolder.setNav(massFilters);
-
-        log.debug("{} masses found: {}. Scheduler is built.", masses.size(), masses);
-
-        return ResponseEntity.ok(
-                massHolder
-        );
+        return ResponseEntity.ok(deprecatedMassService.weekMasses(
+                cityId, parishId, startDate, online, rorate, massLang, showPending));
     }
 
     @GetMapping
-    public ResponseEntity<List<Mass>> filterMasses(@RequestParam("filter") String filter,
-                                                   @RequestParam(value = "offset", required = false, defaultValue = "0") Integer page,
-                                                   @RequestParam(value = "limit", required = false, defaultValue = "10") Integer perPage,
-                                                   @RequestParam(value = "sort", required = false, defaultValue = "+name") String sorting) {
+    public ResponseEntity<List<DeprecatedMass>> filterMasses(
+            @RequestParam("filter") String filter,
+            @RequestParam(value = "offset", required = false, defaultValue = "0") Integer page,
+            @RequestParam(value = "limit", required = false, defaultValue = "10") Integer perPage,
+            @RequestParam(value = "sort", required = false, defaultValue = "+name") String sorting) {
         return ResponseEntity.ok(
-                massService.search(filter, page, perPage, sorting)
+                deprecatedMassService.search(filter, page, perPage, sorting)
         );
     }
 
@@ -388,14 +247,6 @@ public class MassController {
                 .orElseThrow(ResourceNotFoundException::new);
         final Parish parish = parishService.findParishByKey(parishKey)
                 .orElseThrow(ResourceNotFoundException::new);
-        final List<Mass> masses = this.massService.getMassByParish(parish.getId());
-        final LocalDate startDate = dateTimeProvider.today();
-
-        final MassSchedule massHolder = scheduleFactory.build(masses, startDate);
-        massHolder.createSchedule();
-
-        return ResponseEntity.ok(
-                massHolder.getSchedule()
-        );
+        return ResponseEntity.ok(deprecatedMassService.parishWeek(parish.getId(), dateTimeProvider.today()));
     }
 }

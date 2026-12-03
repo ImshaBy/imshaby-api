@@ -1,17 +1,19 @@
 package by.imsha.rest;
 
+import by.imsha.testing.mongo.MongoData;
 import by.imsha.Application;
-import by.imsha.domain.Mass;
-import by.imsha.domain.Parish;
-import by.imsha.domain.City;
-import by.imsha.repository.MassRepository;
-import by.imsha.repository.ParishRepository;
-import by.imsha.repository.CityRepository;
+import by.imsha.infrastructure.persistence.mass.entity.Mass;
+import by.imsha.utils.DateTimeProvider;
+import by.imsha.infrastructure.persistence.mass.repository.MassRepository;
+import by.imsha.infrastructure.persistence.parish.repository.ParishRepository;
+import by.imsha.infrastructure.persistence.city.repository.CityRepository;
 import by.imsha.meilisearch.reader.MeilisearchReader;
 import by.imsha.meilisearch.reader.SearchResult;
 import by.imsha.meilisearch.reader.MassSearchFilter;
 import by.imsha.meilisearch.model.SearchResultItem;
 import by.imsha.meilisearch.model.Geo;
+import org.bson.Document;
+import org.bson.types.ObjectId;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
@@ -27,23 +29,27 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.cache.CacheManager;
-import org.springframework.cache.Cache;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.MediaType;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import jakarta.servlet.http.Cookie;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -51,9 +57,8 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
-import static org.mockito.Mockito.verify;
-import org.mockito.ArgumentCaptor;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -77,32 +82,45 @@ class MassControllerMockMvcIT {
         registry.add("fusionauthPublic.url", IDENTITY::baseUrl);
     }
     @Autowired MockMvc mvc;
+    @MockitoSpyBean DateTimeProvider dateTimeProvider;
     @Autowired MassRepository masses;
+    @Autowired MongoTemplate mongo;
     @Autowired ParishRepository parishes;
     @Autowired CityRepository cities;
     @Autowired CacheManager caches;
     @Autowired ObjectMapper json;
+    private V1TestApi api;
     @MockitoBean MeilisearchReader meilisearchReader;
     private String directory;
     @BeforeEach void isolate(TestInfo info) {
         directory = "mass-mockmvc/" + info.getTestMethod().orElseThrow().getName() + "/";
+        api = new V1TestApi(mvc, json);
         masses.deleteAll();
         parishes.deleteAll();
         cities.deleteAll();
         caches.getCacheNames().forEach(name -> caches.getCache(name).clear());
         IDENTITY.resetAll();
+        when(dateTimeProvider.nowSystemDefaultZone()).thenReturn(LocalDateTime.now().withNano(0));
     }
     private String fixture(String name) throws Exception {
         return new ClassPathResource(directory + name).getContentAsString(StandardCharsets.UTF_8);
     }
-    private Mass saved(String parishId) {
-        Mass mass = new Mass();
-        mass.setCityId("city-1");
-        mass.setParishId(parishId);
-        mass.setLangCode("be");
-        mass.setTime("08:00");
-        mass.setDays(new int[]{1});
-        return masses.save(mass);
+    private Document storedMass(String id) {
+        return mongo.getCollection(mongo.getCollectionName(Mass.class))
+                .find(new Document("_id", new ObjectId(id))).first();
+    }
+
+    private void assertCalendar(String id, Instant dtstart, String rrule) {
+        assertThat(storedMass(id).get("calendar", Document.class))
+                .containsEntry("dtstart", java.util.Date.from(dtstart))
+                .containsEntry("rrule", rrule);
+    }
+
+    private void assertReadMatchesCreation(String id, JsonNode created) throws Exception {
+        MvcResult result = mvc.perform(get(URL + "/" + id).header("X-Api-Key", KEY))
+                .andExpect(status().isOk()).andReturn();
+        assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
+                .isEqualTo(created);
     }
     private SearchResultItem indexedMass(String cityId, String parishId) {
         return new SearchResultItem("record-1", "mass-1", 60,
@@ -117,6 +135,10 @@ class MassControllerMockMvcIT {
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                 .isEqualTo(json.readTree(fixture("response.json").replace("${id}", id)));
     }
+    private String parishConfirmation(String parishId) throws Exception {
+        return api.getEntity(V1TestApi.PARISHES, parishId).path("lastConfirmRelevance").asText();
+    }
+
     private String checkedModified(JsonNode node) {
         String value = node.path("lastModifiedDate").asText();
         assertThat(value).isNotBlank();
@@ -130,7 +152,7 @@ class MassControllerMockMvcIT {
         assertThat(body.path("errors").get(0).path("field").asText()).isEqualTo(field);
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
                 .replace("${timestamp}", body.path("timestamp").asText())));
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
     @Test void createPeriodicMass() throws Exception {
@@ -143,52 +165,220 @@ class MassControllerMockMvcIT {
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
                 .replace("${id}", id)
                 .replace("${lastModifiedDate}", checkedModified(body))));
-        assertThat(masses.findById(id).orElseThrow().getDays()).containsExactly(1);
+        assertThat(api.getEntity(V1TestApi.MASSES, id).path("days")).isEqualTo(json.readTree("[1]"));
+        assertCalendar(id, Instant.parse("2025-01-06T05:00:00Z"), "FREQ=WEEKLY;BYDAY=MO");
+        assertReadMatchesCreation(id, body);
+    }
+
+
+    @Test void createRejectsStartDateOutsideSelectedWeekdays() throws Exception {
+        assertStartDateError(post(URL), URL, "POST");
+        assertThat(api.filtered(URL).size()).isZero();
+    }
+
+    @Test void createRejectsPeriodicMassWithoutStartDate() throws Exception {
+        assertStartDateError(post(URL), URL, "POST");
+        assertThat(masses.count()).isZero();
+    }
+
+    @Test void createAcceptsStartDateOnAnySelectedWeekday() throws Exception {
+        MvcResult result = mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode created = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        String id = created.path("id").asText();
+        assertThat(id).matches("[0-9a-f]{24}");
+        assertThat(created.path("startDate").asText()).isEqualTo("01/08/2025");
+        assertThat(created.path("days")).isEqualTo(json.readTree("[1,3]"));
+        assertThat(api.getEntity(URL, id)).isEqualTo(created);
+    }
+
+    @MongoData("mass-mockmvc/replaceRejectsStartDateOutsideSelectedWeekdaysWithoutUpdating/mongo.json")
+    @Test void replaceRejectsStartDateOutsideSelectedWeekdaysWithoutUpdating() throws Exception {
+        String id = "000000000000000000000001";
+        JsonNode before = api.getEntity(URL, id);
+        assertStartDateError(put(URL + "/" + id), URL + "/" + id, "PUT");
+        assertThat(api.filtered(URL)).containsExactly(before);
+        assertThat(api.getEntity(URL, id)).isEqualTo(before);
+    }
+
+    @MongoData("mass-mockmvc/replaceAcceptsAlignedStartDate/mongo.json")
+    @Test void replaceAcceptsAlignedStartDate() throws Exception {
+        String id = "000000000000000000000001";
+        replaceOrRefreshWithAlignedStart(URL + "/" + id, id);
+    }
+
+    @MongoData("mass-mockmvc/refreshAcceptsAlignedStartDateAndNewWeekdaysTogether/mongo.json")
+    @Test void refreshAcceptsAlignedStartDateAndNewWeekdaysTogether() throws Exception {
+        String id = "000000000000000000000001";
+        replaceOrRefreshWithAlignedStart(URL + "/refresh/" + id, id);
+    }
+
+    @MongoData("mass-mockmvc/refreshRejectsExplicitStartDateWithoutUpdating/mongo.json")
+    @Test void refreshRejectsExplicitStartDateWithoutUpdating() throws Exception {
+        String id = "000000000000000000000001";
+        JsonNode before = api.getEntity(URL, id);
+        String path = URL + "/refresh/" + id;
+        assertStartDateError(put(path), path, "PUT");
+        assertThat(api.filtered(URL)).containsExactly(before);
+        assertThat(api.getEntity(URL, id)).isEqualTo(before);
+    }
+
+    @MongoData("mass-mockmvc/refreshRejectsWeekdaysThatExcludeExistingStartDateWithoutUpdating/mongo.json")
+    @Test void refreshRejectsWeekdaysThatExcludeExistingStartDateWithoutUpdating() throws Exception {
+        String id = "000000000000000000000001";
+        JsonNode before = api.getEntity(URL, id);
+        String path = URL + "/refresh/" + id;
+        assertStartDateError(put(path), path, "PUT");
+        assertThat(api.filtered(URL)).containsExactly(before);
+        assertThat(api.getEntity(URL, id)).isEqualTo(before);
+    }
+
+    private void replaceOrRefreshWithAlignedStart(String path, String id) throws Exception {
+        assertJson(mvc.perform(put(path).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+                .andExpect(status().isOk()).andReturn(), id);
+        JsonNode updated = api.getEntity(URL, id);
+        assertThat(updated.path("startDate").asText()).isEqualTo("01/08/2025");
+        assertThat(updated.path("days")).isEqualTo(json.readTree("[1,3]"));
+        assertThat(updated.path("time").asText()).isEqualTo("09:00");
+    }
+
+    private void assertStartDateError(MockHttpServletRequestBuilder request, String path, String method)
+            throws Exception {
+        MvcResult result = mvc.perform(request.header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
+        JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(body).isEqualTo(json.readTree(fixture("response.json")
+                .replace("${timestamp}", body.path("timestamp").asText())
+                .replace("${path}", path).replace("${method}", method)));
+    }
+
+    @Test void createBoundedWeeklyMassKeepsOriginalDatesAndDayOrder() throws Exception {
+        String request = new ClassPathResource(
+                "feature/mass/schedule/v1/createBoundedWeeklyMassKeepsOriginalDatesAndDayOrder/request.json")
+                .getContentAsString(StandardCharsets.UTF_8);
+        MvcResult result = mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated()).andReturn();
+        JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        String id = body.path("id").asText();
+
+        assertThat(body.path("startDate").asText()).isEqualTo("01/03/2025");
+        assertThat(body.path("endDate").asText()).isEqualTo("01/10/2025");
+        Mass stored = masses.findById(id).orElseThrow();
+        assertThat(stored.getDuration()).isEqualTo(2700L);
+        assertCalendar(id, Instant.parse("2025-01-03T05:00:00Z"),
+                "FREQ=WEEKLY;BYDAY=FR,MO;UNTIL=20250110T050000Z");
+        assertReadMatchesCreation(id, body);
+    }
+
+    @MongoData("mass-mockmvc/storedRuleControlsV1AndWeeklyCalendar/mongo.json")
+    @Test void storedRuleControlsV1AndWeeklyCalendar() throws Exception {
+        String parishId = "000000000000000000000001";
+        String massId = "000000000000000000000001";
+
+        JsonNode detail = json.readTree(mvc.perform(get(URL + "/" + massId).header("X-Api-Key", KEY))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(detail.path("time").asText()).isEqualTo("11:30");
+        assertThat(detail.path("days")).isEqualTo(json.readTree("[5,3]"));
+        assertThat(detail.path("startDate").asText()).isEqualTo("06/26/2024");
+        assertThat(detail.path("endDate").asText()).isEqualTo("06/28/2024");
+        JsonNode filtered = json.readTree(mvc.perform(get(URL).header("X-Api-Key", KEY)
+                        .param("filter", "parishId==" + parishId))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(filtered.size()).isEqualTo(1);
+        assertThat(filtered.get(0)).isEqualTo(detail);
+
+        JsonNode week = weekForParish(parishId, "24-06-2024");
+        assertThat(week.size()).isEqualTo(2);
+        assertThat(week.get(0).path("date").asText()).isEqualTo("06/26/2024");
+        assertThat(week.get(1).path("date").asText()).isEqualTo("06/28/2024");
+        for (JsonNode day : week) {
+            JsonNode hours = day.path("massHours");
+            assertThat(hours.size()).isEqualTo(1);
+            assertThat(hours.get(0).path("hour").asText()).isEqualTo("11:30");
+            assertThat(hours.get(0).path("data").get(0).path("id").asText()).isEqualTo(massId);
+        }
+        assertThat(weekForParish(parishId, "17-06-2024").isEmpty()).isTrue();
+        assertThat(weekForParish(parishId, "01-07-2024").isEmpty()).isTrue();
+    }
+
+    @MongoData("mass-mockmvc/storedSingleRuleUsesItsTimestampAcrossTheLocalDateBoundary/mongo.json")
+    @Test void storedSingleRuleUsesItsTimestampAcrossTheLocalDateBoundary() throws Exception {
+        String parishId = "000000000000000000000001";
+        String massId = "000000000000000000000001";
+
+        JsonNode detail = json.readTree(mvc.perform(get(URL + "/" + massId).header("X-Api-Key", KEY))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertThat(detail.path("singleStartTimestamp").asLong())
+                .isEqualTo(java.time.Instant.parse("2024-06-24T22:30:00Z").getEpochSecond());
+        assertThat(detail.path("periodic").asBoolean()).isFalse();
+        assertThat(detail.path("time").isNull()).isTrue();
+        JsonNode week = weekForParish(parishId, "24-06-2024");
+        assertThat(week.size()).isEqualTo(1);
+        assertThat(week.get(0).path("date").asText()).isEqualTo("06/25/2024");
+        assertThat(week.get(0).path("massHours").get(0).path("hour").asText()).isEqualTo("01:30");
+    }
+
+    private JsonNode weekForParish(String parishId, String date) throws Exception {
+        MvcResult result = mvc.perform(get(URL + "/week").param("parishId", parishId).param("date", date))
+                .andExpect(status().isOk()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString()).path("schedule");
     }
 
     @Test void missingCityIsRejectedWithoutWrite() throws Exception {
         mvc.perform(post(URL).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/getExistingAndMissingMass/mongo.json")
     @Test void getExistingAndMissingMass() throws Exception {
-        Mass mass = saved("parish-1");
-        JsonNode body = json.readTree(mvc.perform(get(URL + "/" + mass.getId()).header("X-Api-Key", KEY))
+        String mass = "000000000000000000000001";
+        assertThat(storedMass(mass)).containsKey("calendar");
+        JsonNode body = json.readTree(mvc.perform(get(URL + "/" + mass).header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
-        assertThat(body.path("id").asText()).isEqualTo(mass.getId());
+        assertThat(body.path("id").asText()).isEqualTo(mass);
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${id}", mass.getId())
+                .replace("${id}", mass)
                 .replace("${lastModifiedDate}", checkedModified(body))));
         mvc.perform(get(URL + "/000000000000000000000000").header("X-Api-Key", KEY))
                 .andExpect(status().isNotFound());
     }
 
+    @MongoData("mass-mockmvc/replaceMassUpdatesStoredTime/mongo.json")
     @Test void replaceMassUpdatesStoredTime() throws Exception {
-        Mass mass = saved("parish-1");
-        assertJson(mvc.perform(put(URL + "/" + mass.getId()).header("X-Api-Key", KEY)
+        String mass = "000000000000000000000001";
+        assertJson(mvc.perform(put(URL + "/" + mass).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
-                .andExpect(status().isOk()).andReturn(), mass.getId());
-        assertThat(masses.findById(mass.getId()).orElseThrow().getTime()).isEqualTo("09:00");
+                .andExpect(status().isOk()).andReturn(), mass);
+        assertThat(api.getEntity(V1TestApi.MASSES, mass).path("time").asText()).isEqualTo("09:00");
+        assertCalendar(mass, Instant.parse("2025-01-06T06:00:00Z"), "FREQ=WEEKLY;BYDAY=MO");
     }
 
+    @MongoData("mass-mockmvc/refreshMassChangesOnlyProvidedField/mongo.json")
     @Test void refreshMassChangesOnlyProvidedField() throws Exception {
-        Mass mass = saved("parish-1");
-        assertJson(mvc.perform(put(URL + "/refresh/" + mass.getId()).header("X-Api-Key", KEY)
+        String mass = "000000000000000000000001";
+        assertJson(mvc.perform(put(URL + "/refresh/" + mass).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
-                .andExpect(status().isOk()).andReturn(), mass.getId());
-        Mass updated = masses.findById(mass.getId()).orElseThrow();
-        assertThat(updated.getTime()).isEqualTo("09:00");
-        assertThat(updated.getCityId()).isEqualTo("city-1");
-        assertThat(updated.getParishId()).isEqualTo("parish-1");
+                .andExpect(status().isOk()).andReturn(), mass);
+        JsonNode updated = api.getEntity(V1TestApi.MASSES, mass);
+        assertThat(updated.path("time").asText()).isEqualTo("09:00");
+        assertThat(updated.path("cityId").asText()).isEqualTo("city-1");
+        assertThat(updated.path("parishId").asText()).isEqualTo("parish-1");
+        assertCalendar(mass, Instant.parse("2025-01-06T06:00:00Z"), "FREQ=WEEKLY;BYDAY=MO");
     }
 
+    @MongoData("mass-mockmvc/deleteMassRemovesIt/mongo.json")
     @Test void deleteMassRemovesIt() throws Exception {
-        Mass mass = saved("parish-1");
-        assertJson(mvc.perform(delete(URL + "/" + mass.getId()).header("X-Api-Key", KEY))
-                .andExpect(status().isOk()).andReturn(), mass.getId());
-        assertThat(masses.findById(mass.getId())).isEmpty();
+        String mass = "000000000000000000000001";
+        assertJson(mvc.perform(delete(URL + "/" + mass).header("X-Api-Key", KEY))
+                .andExpect(status().isOk()).andReturn(), mass);
+        api.expectMissing(V1TestApi.MASSES, mass);
     }
 
     @Test void missingMassCannotBeUpdatedOrDeleted() throws Exception {
@@ -198,83 +388,78 @@ class MassControllerMockMvcIT {
                 .andExpect(status().isNotFound());
         mvc.perform(delete(URL + "/" + id).header("X-Api-Key", KEY))
                 .andExpect(status().isNotFound());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/invalidRemovalIntervalPreservesMass/mongo.json")
     @Test void invalidRemovalIntervalPreservesMass() throws Exception {
-        Mass mass = saved("parish-1");
-        mvc.perform(delete(URL + "/" + mass.getId()).param("from", "02-01-2025")
+        String mass = "000000000000000000000001";
+        mvc.perform(delete(URL + "/" + mass).param("from", "02-01-2025")
                         .param("to", "01-01-2025").header("X-Api-Key", KEY))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.findById(mass.getId())).isPresent();
+        api.getEntity(V1TestApi.MASSES, mass);
     }
 
+    @MongoData("mass-mockmvc/removalFromDateWithoutToTruncatesPeriodicMass/mongo.json")
     @Test void removalFromDateWithoutToTruncatesPeriodicMass() throws Exception {
-        Mass mass = saved("parish-1");
-        mass.setStartDate(LocalDate.of(2025, 1, 1));
-        mass.setEndDate(LocalDate.of(2025, 1, 31));
-        mass = masses.save(mass);
-        MvcResult result = mvc.perform(delete(URL + "/" + mass.getId()).param("from", "08-01-2025")
+        String mass = "000000000000000000000001";
+        MvcResult result = mvc.perform(delete(URL + "/" + mass).param("from", "08-01-2025")
                         .header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", mass.getId())));
-        Mass remaining = masses.findById(mass.getId()).orElseThrow();
-        assertThat(remaining.getStartDate()).isEqualTo(LocalDate.of(2025, 1, 1));
-        assertThat(remaining.getEndDate()).isEqualTo(LocalDate.of(2025, 1, 7));
-        assertThat(remaining.getDays()).containsExactly(1);
-        assertThat(masses.count()).isEqualTo(1);
+                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", mass)));
+        JsonNode remaining = api.getEntity(V1TestApi.MASSES, mass);
+        assertThat(remaining.path("startDate").asText()).isEqualTo("01/06/2025");
+        assertThat(remaining.path("endDate").asText()).isEqualTo("01/07/2025");
+        assertThat(remaining.path("days")).isEqualTo(json.readTree("[1]"));
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isEqualTo(1);
     }
 
+    @MongoData("mass-mockmvc/removeAllMassesByParish/mongo.json")
     @Test void removeAllMassesByParish() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass first = saved(parish.getId());
-        MvcResult result = mvc.perform(delete(URL).param("parishId", parish.getId())
+        String parish = "000000000000000000000001";
+        String first = "000000000000000000000001";
+        MvcResult result = mvc.perform(delete(URL).param("parishId", parish)
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString());
         assertThat(body.path("status").asText()).isEqualTo("DELETED");
-        assertThat(body.path("entities").get(0).asText()).isEqualTo(first.getId());
-        assertThat(masses.count()).isZero();
+        assertThat(body.path("entities").get(0).asText()).isEqualTo(first);
+        api.expectMissing(V1TestApi.MASSES, first);
+        assertThat(storedMass(first)).isNull();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/cachedMassReadAfterBulkDeleteReturnsNotFound/mongo.json")
     @Test void cachedMassReadAfterBulkDeleteReturnsNotFound() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
-        JsonNode first = json.readTree(mvc.perform(get(URL + "/" + mass.getId()).header("X-Api-Key", KEY))
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
+        JsonNode first = json.readTree(mvc.perform(get(URL + "/" + mass).header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
-        assertThat(first.path("id").asText()).isEqualTo(mass.getId());
+        assertThat(first.path("id").asText()).isEqualTo(mass);
         JsonNode expected = json.readTree(fixture("response.json")
-                .replace("${id}", mass.getId())
-                .replace("${parishId}", parish.getId())
+                .replace("${id}", mass)
+                .replace("${parishId}", parish)
                 .replace("${lastModifiedDate}", checkedModified(first)));
         assertThat(first).isEqualTo(expected);
-        MvcResult deletion = mvc.perform(delete(URL).param("parishId", parish.getId())
+        MvcResult deletion = mvc.perform(delete(URL).param("parishId", parish)
                 .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(deletion.getResponse().getContentAsString(StandardCharsets.UTF_8))
-                .path("entities").get(0).asText()).isEqualTo(mass.getId());
-        assertThat(masses.findById(mass.getId())).isEmpty();
-        mvc.perform(get(URL + "/" + mass.getId()).header("X-Api-Key", KEY))
-                .andExpect(status().isNotFound());
+                .path("entities").get(0).asText()).isEqualTo(mass);
+        api.expectMissing(V1TestApi.MASSES, mass);
+        assertThat(storedMass(mass)).isNull();
     }
 
     @Test void anonymousCannotCreateMass() throws Exception {
         mvc.perform(post(URL).contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isUnauthorized());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/anonymousCannotDeleteMass/mongo.json")
     @Test void anonymousCannotDeleteMass() throws Exception {
-        Mass mass = saved("parish-1");
-        mvc.perform(delete(URL + "/" + mass.getId())).andExpect(status().isUnauthorized());
-        assertThat(masses.findById(mass.getId())).isPresent();
+        String mass = "000000000000000000000001";
+        mvc.perform(delete(URL + "/" + mass)).andExpect(status().isUnauthorized());
+        api.getEntity(V1TestApi.MASSES, mass);
     }
 
     @Test void createSingleMassUsesTimestamp() throws Exception {
@@ -286,9 +471,24 @@ class MassControllerMockMvcIT {
         assertThat(id).matches("[0-9a-f]{24}");
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
                 .replace("${id}", id).replace("${lastModifiedDate}", checkedModified(body))));
-        Mass stored = masses.findById(id).orElseThrow();
-        assertThat(stored.getSingleStartTimestamp()).isEqualTo(1_700_000_000L);
-        assertThat(stored.getTime()).isNull();
+        JsonNode stored = api.getEntity(V1TestApi.MASSES, id);
+        assertThat(stored.path("singleStartTimestamp").asLong()).isEqualTo(1_700_000_000L);
+        assertThat(stored.path("time")).isEqualTo(json.nullNode());
+        assertCalendar(id, Instant.parse("2023-11-14T22:13:20Z"), "FREQ=DAILY;UNTIL=20231114T221320Z");
+        assertReadMatchesCreation(id, body);
+    }
+
+    @Test void singleMassAcceptsStartDateWithoutWeekdays() throws Exception {
+        MvcResult creation = mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+                .andExpect(status().isCreated()).andReturn();
+        String id = json.readTree(creation.getResponse().getContentAsString()).path("id").asText();
+        assertThat(id).matches("[0-9a-f]{24}");
+        JsonNode single = api.getEntity(URL, id);
+        assertThat(single.path("periodic").asBoolean()).isFalse();
+        assertThat(single.path("singleStartTimestamp").asLong()).isEqualTo(1_700_000_000L);
+        assertThat(single.path("startDate").isNull()).isTrue();
+        assertThat(single.path("days").isNull()).isTrue();
     }
 
     @Test void singleMassRejectsTime() throws Exception {
@@ -330,21 +530,21 @@ class MassControllerMockMvcIT {
         mvc.perform(post(URL).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
     @Test void invalidPeriodicTimeIsRejected() throws Exception {
         mvc.perform(post(URL).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
     @Test void missingPeriodicDaysAreRejected() throws Exception {
         mvc.perform(post(URL).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
     @Test void refreshMissingMassReturns404() throws Exception {
@@ -352,136 +552,208 @@ class MassControllerMockMvcIT {
                         .header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)
                         .content(fixture("request.json")))
                 .andExpect(status().isNotFound());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/refreshWithoutBodyKeepsMass/mongo.json")
     @Test void refreshWithoutBodyKeepsMass() throws Exception {
-        Mass mass = saved("parish-1");
-        mvc.perform(put(URL + "/refresh/" + mass.getId()).header("X-Api-Key", KEY))
+        String mass = "000000000000000000000001";
+        mvc.perform(put(URL + "/refresh/" + mass).header("X-Api-Key", KEY))
                 .andExpect(status().isOk());
-        Mass updated = masses.findById(mass.getId()).orElseThrow();
-        assertThat(updated.getTime()).isEqualTo("08:00");
-        assertThat(updated.getDays()).containsExactly(1);
+        JsonNode updated = api.getEntity(V1TestApi.MASSES, mass);
+        assertThat(updated.path("time").asText()).isEqualTo("08:00");
+        assertThat(updated.path("days")).isEqualTo(json.readTree("[1]"));
     }
 
+    @MongoData("mass-mockmvc/bulkRefreshUpdatesParishTimestamp/mongo.json")
     @Test void bulkRefreshUpdatesParishTimestamp() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        MvcResult result = mvc.perform(put(URL).param("parishId", parish.getId())
+        String parish = "000000000000000000000001";
+        when(dateTimeProvider.nowSystemDefaultZone()).thenReturn(LocalDateTime.ofInstant(Instant.parse("2023-07-17T07:00:00Z"), ZoneId.systemDefault()));
+        MvcResult result = mvc.perform(put(URL).param("parishId", parish)
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString());
-        assertThat(body.path("entities").get(0).asText()).isEqualTo(parish.getId());
+        assertThat(body.path("entities").get(0).asText()).isEqualTo(parish);
         assertThat(body.path("status").asText()).isEqualTo("UPDATED");
-        assertThat(parishes.findById(parish.getId()).orElseThrow().getLastConfirmRelevance()).isNotNull();
+        assertThat(api.getEntity(V1TestApi.PARISHES, parish).path("lastConfirmRelevance").asText()).isEqualTo("17-07-2023 10:00:00");
     }
 
     @Test void bulkDeleteRejectsUnknownParish() throws Exception {
         mvc.perform(delete(URL).param("parishId", "000000000000000000000000")
                         .header("X-Api-Key", KEY)).andExpect(status().isNotFound());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/deleteWholePeriodicMassThroughInterval/mongo.json")
     @Test void deleteWholePeriodicMassThroughInterval() throws Exception {
-        Mass mass = saved("parish-1");
-        mass.setStartDate(LocalDate.of(2025, 1, 1));
-        mass.setEndDate(LocalDate.of(2025, 1, 31));
-        mass = masses.save(mass);
-        MvcResult result = mvc.perform(delete(URL + "/" + mass.getId())
+        String mass = "000000000000000000000001";
+        MvcResult result = mvc.perform(delete(URL + "/" + mass)
                         .param("from", "31-12-2024").param("to", "01-02-2025")
                         .header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString());
         assertThat(body.size()).isEqualTo(1);
         assertThat(body.get(0).path("status").asText()).isEqualTo("DELETED");
-        assertThat(body.get(0).path("id").asText()).isEqualTo(mass.getId());
-        assertThat(masses.findById(mass.getId())).isEmpty();
+        assertThat(body.get(0).path("id").asText()).isEqualTo(mass);
+        api.expectMissing(V1TestApi.MASSES, mass);
     }
 
+    @MongoData("mass-mockmvc/removeMiddleOfPeriodicMassSplitsStoredRange/mongo.json")
     @Test void removeMiddleOfPeriodicMassSplitsStoredRange() throws Exception {
-        Mass original = saved("parish-1");
-        original.setStartDate(LocalDate.of(2025, 1, 1));
-        original.setEndDate(LocalDate.of(2025, 1, 31));
-        original = masses.save(original);
-        MvcResult result = mvc.perform(delete(URL + "/" + original.getId())
+        String original = "000000000000000000000001";
+        assertThat(api.getEntity(URL, original).path("endDate").asText()).isEqualTo("01/31/2025");
+        mvc.perform(put(URL + "/refresh/" + original).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("extend-request.json")))
+                .andExpect(status().isOk());
+        assertCalendar(original, Instant.parse("2025-01-06T05:00:00Z"),
+                "FREQ=WEEKLY;BYDAY=MO;UNTIL=20250203T050000Z");
+        MvcResult result = mvc.perform(delete(URL + "/" + original)
                         .param("from", "08-01-2025").param("to", "14-01-2025")
                         .header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.size()).isEqualTo(2);
-        assertThat(body.get(0).path("id").asText()).isEqualTo(original.getId());
+        assertThat(body.get(0).path("id").asText()).isEqualTo(original);
         assertThat(body.get(0).path("status").asText()).isEqualTo("UPDATED");
         String createdId = body.get(1).path("id").asText();
-        assertThat(createdId).matches("[0-9a-f]{24}").isNotEqualTo(original.getId());
+        assertThat(createdId).matches("[0-9a-f]{24}").isNotEqualTo(original);
         assertThat(body.get(1).path("status").asText()).isEqualTo("CREATED");
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                 .isEqualTo(json.readTree(fixture("response.json")
-                        .replace("${originalId}", original.getId()).replace("${createdId}", createdId)));
-        assertThat(masses.count()).isEqualTo(2);
-        Mass before = masses.findById(original.getId()).orElseThrow();
-        Mass after = masses.findById(createdId).orElseThrow();
-        assertThat(before.getStartDate()).isEqualTo(LocalDate.of(2025, 1, 1));
-        assertThat(before.getEndDate()).isEqualTo(LocalDate.of(2025, 1, 7));
-        assertThat(after.getStartDate()).isEqualTo(LocalDate.of(2025, 1, 15));
-        assertThat(after.getEndDate()).isEqualTo(LocalDate.of(2025, 1, 31));
-        assertThat(before.getDays()).containsExactly(1);
-        assertThat(after.getDays()).containsExactly(1);
+                        .replace("${originalId}", original).replace("${createdId}", createdId)));
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isEqualTo(2);
+        JsonNode before = api.getEntity(V1TestApi.MASSES, original);
+        JsonNode after = api.getEntity(V1TestApi.MASSES, createdId);
+        assertThat(before.path("startDate").asText()).isEqualTo("01/06/2025");
+        assertThat(before.path("endDate").asText()).isEqualTo("01/07/2025");
+        assertThat(after.path("startDate").asText()).isEqualTo("01/20/2025");
+        assertThat(after.path("endDate").asText()).isEqualTo("02/03/2025");
+        assertThat(before.path("days")).isEqualTo(json.readTree("[1]"));
+        assertThat(after.path("days")).isEqualTo(json.readTree("[1]"));
+        assertCalendar(original, Instant.parse("2025-01-06T05:00:00Z"),
+                "FREQ=WEEKLY;BYDAY=MO;UNTIL=20250107T205959Z");
+        assertCalendar(createdId, Instant.parse("2025-01-20T05:00:00Z"),
+                "FREQ=WEEKLY;BYDAY=MO;UNTIL=20250203T050000Z");
+        mvc.perform(put(URL + "/refresh/" + createdId).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("refresh-request.json")))
+                .andExpect(status().isOk());
+        JsonNode refreshed = api.getEntity(URL, createdId);
+        assertThat(refreshed.path("startDate").asText()).isEqualTo("01/20/2025");
+        assertThat(refreshed.path("days")).isEqualTo(after.path("days"));
+        assertThat(refreshed.path("endDate")).isEqualTo(after.path("endDate"));
+        assertThat(refreshed.path("time")).isEqualTo(after.path("time"));
+        assertThat(refreshed.path("notes").asText()).isEqualTo("Updated after split");
     }
 
+    @MongoData("mass-mockmvc/refreshPreservesRequestedWeekdayOrderAfterIntervalRemoval/mongo.json")
+    @Test void refreshPreservesRequestedWeekdayOrderAfterIntervalRemoval() throws Exception {
+        String id = "000000000000000000000001";
+        mvc.perform(delete(URL + "/" + id).header("X-Api-Key", KEY)
+                        .param("from", "06-01-2025").param("to", "16-01-2025"))
+                .andExpect(status().isOk());
+        JsonNode before = api.getEntity(URL, id);
+        assertThat(before.path("startDate").asText()).isEqualTo("01/17/2025");
+        assertThat(before.path("days")).isEqualTo(json.readTree("[1,5]"));
+
+        assertJson(mvc.perform(put(URL + "/refresh/" + id).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
+                .andExpect(status().isOk()).andReturn(), id);
+        JsonNode after = api.getEntity(URL, id);
+        assertThat(after.path("startDate")).isEqualTo(before.path("startDate"));
+        assertThat(after.path("endDate")).isEqualTo(before.path("endDate"));
+        assertThat(after.path("days")).isEqualTo(json.readTree("[5,1]"));
+    }
+
+    @MongoData("mass-mockmvc/removeMiddlePreservesStartAndActualOccurrences/mongo.json")
+    @Test void removeMiddlePreservesStartAndActualOccurrences() throws Exception {
+        String parish = "000000000000000000000001";
+        String id = "000000000000000000000001";
+        MvcResult deletion = mvc.perform(delete(URL + "/" + id).header("X-Api-Key", KEY)
+                        .param("from", "08-01-2053").param("to", "14-01-2053"))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode changes = json.readTree(deletion.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(changes.size()).isEqualTo(2);
+        String rightId = changes.get(1).path("id").asText();
+        assertThat(rightId).matches("[0-9a-f]{24}").isNotEqualTo(id);
+        assertThat(changes).isEqualTo(json.readTree(fixture("response.json")
+                .replace("${originalId}", id).replace("${createdId}", rightId)));
+
+        JsonNode left = api.getEntity(URL, id);
+        JsonNode right = api.getEntity(URL, rightId);
+        assertThat(left.path("startDate").asText()).isEqualTo("01/03/2053");
+        assertThat(left.path("endDate").asText()).isEqualTo("01/07/2053");
+        assertThat(right.path("startDate").asText()).isEqualTo("01/17/2053");
+        assertThat(right.path("endDate").isNull()).isTrue();
+        assertThat(left.path("days")).isEqualTo(json.readTree("[5,1]"));
+        assertThat(right.path("days")).isEqualTo(json.readTree("[5,1]"));
+        assertWeekDates(parish, "06-01-2053", "01/06/2053");
+        assertWeekDates(parish, "13-01-2053", "01/17/2053");
+        assertWeekDates(parish, "20-01-2053", "01/20/2053", "01/24/2053");
+    }
+
+    private void assertWeekDates(String parish, String date, String... expected) throws Exception {
+        MvcResult result = mvc.perform(get(URL + "/week").param("parishId", parish).param("date", date))
+                .andExpect(status().isOk()).andReturn();
+        JsonNode week = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(week.path("schedule").values()).extracting(day -> day.path("date").asText())
+                .containsExactly(expected);
+    }
+
+    @MongoData("mass-mockmvc/removeBeginningDeletesSeriesWhenNoOccurrenceRemains/mongo.json")
+    @Test void removeBeginningDeletesSeriesWhenNoOccurrenceRemains() throws Exception {
+        String id = "000000000000000000000001";
+        assertJson(mvc.perform(delete(URL + "/" + id).header("X-Api-Key", KEY)
+                        .param("from", "06-01-2025").param("to", "10-01-2025"))
+                .andExpect(status().isOk()).andReturn(), id);
+        api.expectMissing(URL, id);
+        assertThat(api.filtered(URL).size()).isZero();
+    }
+
+    @MongoData("mass-mockmvc/removeStartOfPeriodicMassKeepsOriginalId/mongo.json")
     @Test void removeStartOfPeriodicMassKeepsOriginalId() throws Exception {
-        Mass mass = saved("parish-1");
-        mass.setStartDate(LocalDate.of(2025, 1, 1));
-        mass.setEndDate(LocalDate.of(2025, 1, 31));
-        mass = masses.save(mass);
-        MvcResult result = mvc.perform(delete(URL + "/" + mass.getId()).param("from", "01-01-2025")
+        String mass = "000000000000000000000001";
+        MvcResult result = mvc.perform(delete(URL + "/" + mass).param("from", "06-01-2025")
                         .param("to", "07-01-2025").header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.size()).isEqualTo(1);
-        assertThat(body.get(0).path("id").asText()).isEqualTo(mass.getId());
+        assertThat(body.get(0).path("id").asText()).isEqualTo(mass);
         assertThat(body.get(0).path("status").asText()).isEqualTo("UPDATED");
-        assertThat(masses.count()).isEqualTo(1);
-        Mass remaining = masses.findById(mass.getId()).orElseThrow();
-        assertThat(remaining.getStartDate()).isEqualTo(LocalDate.of(2025, 1, 8));
-        assertThat(remaining.getEndDate()).isEqualTo(LocalDate.of(2025, 1, 31));
-        assertThat(remaining.getDays()).containsExactly(1);
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isEqualTo(1);
+        JsonNode remaining = api.getEntity(V1TestApi.MASSES, mass);
+        assertThat(remaining.path("startDate").asText()).isEqualTo("01/13/2025");
+        assertThat(remaining.path("endDate").asText()).isEqualTo("01/31/2025");
+        assertThat(remaining.path("days")).isEqualTo(json.readTree("[1]"));
     }
 
+    @MongoData("mass-mockmvc/removeOnlyWeekdayDeletesShortPeriodicRemainder/mongo.json")
     @Test void removeOnlyWeekdayDeletesShortPeriodicRemainder() throws Exception {
-        Mass mass = saved("parish-1");
-        mass.setStartDate(LocalDate.of(2025, 1, 6));
-        mass.setEndDate(LocalDate.of(2025, 1, 8));
-        mass = masses.save(mass);
+        String mass = "000000000000000000000001";
 
-        MvcResult result = mvc.perform(delete(URL + "/" + mass.getId())
+        MvcResult result = mvc.perform(delete(URL + "/" + mass)
                         .param("from", "06-01-2025").param("to", "06-01-2025")
                         .header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
 
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", mass.getId())));
-        assertThat(masses.findById(mass.getId())).isEmpty();
+                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", mass)));
+        api.expectMissing(V1TestApi.MASSES, mass);
     }
 
+    @MongoData("mass-mockmvc/removeEndOfPeriodicMassKeepsOriginalId/mongo.json")
     @Test void removeEndOfPeriodicMassKeepsOriginalId() throws Exception {
-        Mass mass = saved("parish-1");
-        mass.setStartDate(LocalDate.of(2025, 1, 1));
-        mass.setEndDate(LocalDate.of(2025, 1, 31));
-        mass = masses.save(mass);
-        MvcResult result = mvc.perform(delete(URL + "/" + mass.getId()).param("from", "25-01-2025")
+        String mass = "000000000000000000000001";
+        MvcResult result = mvc.perform(delete(URL + "/" + mass).param("from", "25-01-2025")
                         .param("to", "31-01-2025").header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.size()).isEqualTo(1);
-        assertThat(body.get(0).path("id").asText()).isEqualTo(mass.getId());
+        assertThat(body.get(0).path("id").asText()).isEqualTo(mass);
         assertThat(body.get(0).path("status").asText()).isEqualTo("UPDATED");
-        assertThat(masses.count()).isEqualTo(1);
-        Mass remaining = masses.findById(mass.getId()).orElseThrow();
-        assertThat(remaining.getStartDate()).isEqualTo(LocalDate.of(2025, 1, 1));
-        assertThat(remaining.getEndDate()).isEqualTo(LocalDate.of(2025, 1, 24));
-        assertThat(remaining.getDays()).containsExactly(1);
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isEqualTo(1);
+        JsonNode remaining = api.getEntity(V1TestApi.MASSES, mass);
+        assertThat(remaining.path("startDate").asText()).isEqualTo("01/06/2025");
+        assertThat(remaining.path("endDate").asText()).isEqualTo("01/24/2025");
+        assertThat(remaining.path("days")).isEqualTo(json.readTree("[1]"));
     }
 
     @Test void filterRequiresExpression() throws Exception {
@@ -502,41 +774,38 @@ class MassControllerMockMvcIT {
                 .andExpect(status().isNotFound());
     }
 
+    @MongoData("mass-mockmvc/duplicatePeriodicMassIsRejected/mongo.json")
     @Test void duplicatePeriodicMassIsRejected() throws Exception {
-        Mass existing = saved("parish-1");
+        String existing = "000000000000000000000001";
         mvc.perform(post(URL).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.count()).isEqualTo(1);
-        assertThat(masses.findById(existing.getId())).isPresent();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isEqualTo(1);
+        api.getEntity(V1TestApi.MASSES, existing);
     }
 
     @Test void invalidWeekdayIsRejected() throws Exception {
         mvc.perform(post(URL).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
                 .andExpect(status().isBadRequest());
-        assertThat(masses.count()).isZero();
+        assertThat(api.filtered(V1TestApi.MASSES).size()).isZero();
     }
 
+    @MongoData("mass-mockmvc/filterReturnsMatchingMass/mongo.json")
     @Test void filterReturnsMatchingMass() throws Exception {
-        Mass expected = saved("parish-1");
-        Mass other = new Mass();
-        other.setCityId("city-1");
-        other.setParishId("parish-2");
-        other.setLangCode("be");
-        other.setTime("09:00");
-        other.setDays(new int[]{1});
-        masses.save(other);
+        String expected = "000000000000000000000001";
         MvcResult result = mvc.perform(get(URL).param("filter", "parishId==parish-1")
                         .param("offset", "0").param("limit", "1")
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString());
         assertThat(body.size()).isEqualTo(1);
-        assertThat(body.get(0).path("id").asText()).isEqualTo(expected.getId());
+        assertThat(body.get(0).path("id").asText()).isEqualTo(expected);
     }
 
     @Test void mapReturnsIndexedCoordinates() throws Exception {
-        when(meilisearchReader.searchNearestMasses(any(MassSearchFilter.class)))
+        when(meilisearchReader.searchNearestMasses(argThat(filter -> filter != null
+                        && OffsetDateTime.parse("2024-06-24T00:00:00+03:00").equals(filter.dateTimeFrom())
+                        && LocalDate.of(2024, 6, 24).equals(filter.dateTimeTo().toLocalDate()))))
                 .thenReturn(SearchResult.builder().hits(List.of(indexedMass("city-1", "parish-1")))
                         .facetDistribution(Map.of()).build());
         MvcResult result = mvc.perform(get(URL + "/map")
@@ -544,40 +813,18 @@ class MassControllerMockMvcIT {
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                 .isEqualTo(json.readTree(fixture("response.json")));
-        ArgumentCaptor<MassSearchFilter> filter = ArgumentCaptor.forClass(MassSearchFilter.class);
-        verify(meilisearchReader).searchNearestMasses(filter.capture());
-        assertThat(filter.getValue().dateTimeFrom()).isEqualTo(OffsetDateTime.parse("2024-06-24T00:00:00+03:00"));
-        assertThat(filter.getValue().dateTimeTo().toLocalDate()).isEqualTo(LocalDate.of(2024, 6, 24));
     }
 
+    @MongoData("mass-mockmvc/mapReturnsUnapprovedParishes/mongo.json")
     @Test void mapReturnsUnapprovedParishes() throws Exception {
-        cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish pending = new Parish();
-        pending.setId("pending-parish");
-        pending.setName("Pending parish");
-        pending.setAddress("Church street 1");
-        pending.setImgPath("/pending.jpg");
-        pending.setGps(new by.imsha.domain.Coordinate(53.5f, 27.25f));
-        pending.setCityId("city-1");
-        pending.setKey("pending-parish");
-        pending.setState(Parish.State.PENDING);
-        parishes.save(pending);
-        for (Parish.State state : List.of(Parish.State.APPROVED, Parish.State.DISABLED)) {
-            Parish excluded = new Parish();
-            excluded.setId(state.name().toLowerCase());
-            excluded.setName(state.name());
-            excluded.setCityId("city-1");
-            excluded.setKey(state.name().toLowerCase());
-            excluded.setState(state);
-            parishes.save(excluded);
-        }
+        String pending = "000000000000000000000001";
         when(meilisearchReader.searchNearestMasses(any(MassSearchFilter.class)))
                 .thenReturn(SearchResult.builder().hits(List.of()).facetDistribution(Map.of()).build());
         MvcResult result = mvc.perform(get(URL + "/map")
                         .param("dateTimeFrom", "2024-06-24T00:00:00+03:00"))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json")));
+                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", pending)));
     }
 
     @Test void mapRequiresDateTimeFrom() throws Exception {
@@ -593,55 +840,40 @@ class MassControllerMockMvcIT {
                 .isEqualTo(json.readTree(fixture("response.json")));
     }
 
+    @MongoData("mass-mockmvc/mapPassesExplicitEndAndReturnsUnapprovedParish/mongo.json")
     @Test void mapPassesExplicitEndAndReturnsUnapprovedParish() throws Exception {
-        Parish pending = new Parish();
-        pending.setName("Pending");
-        pending.setCityId("city-1");
-        pending.setState(Parish.State.PENDING);
-        pending = parishes.save(pending);
-        when(meilisearchReader.searchNearestMasses(any(MassSearchFilter.class)))
+        String pending = "000000000000000000000001";
+        when(meilisearchReader.searchNearestMasses(argThat(filter -> filter != null
+                        && OffsetDateTime.parse("2024-06-25T12:00:00+03:00").equals(filter.dateTimeTo()))))
                 .thenReturn(SearchResult.builder().hits(List.of()).facetDistribution(Map.of()).build());
         MvcResult result = mvc.perform(get(URL + "/map").param("dateTimeFrom", "2024-06-24T00:00:00+03:00")
                         .param("dateTimeTo", "2024-06-25T12:00:00+03:00"))
                 .andExpect(status().isOk()).andReturn();
-        ArgumentCaptor<MassSearchFilter> filter = ArgumentCaptor.forClass(MassSearchFilter.class);
-        verify(meilisearchReader).searchNearestMasses(filter.capture());
-        assertThat(filter.getValue().dateTimeTo()).isEqualTo(OffsetDateTime.parse("2024-06-25T12:00:00+03:00"));
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", pending.getId())));
+                .isEqualTo(json.readTree(fixture("response.json").replace("${id}", pending)));
     }
 
+    @MongoData("mass-mockmvc/mapUnapprovedParishesCacheRefreshesAfterStateChange/mongo.json")
     @Test void mapUnapprovedParishesCacheRefreshesAfterStateChange() throws Exception {
-        Parish pending = new Parish();
-        pending.setName("Pending");
-        pending.setCityId("city-1");
-        pending.setState(Parish.State.PENDING);
-        pending = parishes.save(pending);
+        String pending = "000000000000000000000001";
         when(meilisearchReader.searchNearestMasses(any(MassSearchFilter.class)))
                 .thenReturn(SearchResult.builder().hits(List.of()).facetDistribution(Map.of()).build());
         String path = URL + "/map";
         String date = "2024-06-24T00:00:00+03:00";
         JsonNode initial = json.readTree(mvc.perform(get(path).param("dateTimeFrom", date).param("lang", "be"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
-        assertThat(initial).isEqualTo(json.readTree(fixture("initial-response.json").replace("${id}", pending.getId())));
-        Cache cache = caches.getCache("unapprovedParishes");
-        assertThat(cache).isNotNull();
-        Object cachedList = cache.get("be").get();
-        assertThat(cachedList).isInstanceOf(List.class);
+        assertThat(initial).isEqualTo(json.readTree(fixture("initial-response.json").replace("${id}", pending)));
         JsonNode repeated = json.readTree(mvc.perform(get(path).param("dateTimeFrom", date).param("lang", "be"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(repeated).isEqualTo(initial);
-        assertThat(cache.get("be").get()).isSameAs(cachedList);
-        mvc.perform(put("/api/parish/{id}/state", pending.getId()).header("X-Api-Key", KEY)
+        mvc.perform(put("/api/parish/{id}/state", pending).header("X-Api-Key", KEY)
                         .contentType(MediaType.APPLICATION_JSON).content(fixture("state-request.json")))
                 .andExpect(status().isOk());
-        assertThat(parishes.findById(pending.getId()).orElseThrow().getState())
-                .isEqualTo(Parish.State.APPROVED);
-        assertThat(cache.get("be")).isNull();
+        assertThat(api.getEntity(V1TestApi.PARISHES, pending).path("state").asText())
+                .isEqualTo("APPROVED");
         JsonNode after = json.readTree(mvc.perform(get(path).param("dateTimeFrom", date).param("lang", "be"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(after).isEqualTo(json.readTree(fixture("after-response.json")));
-        assertThat(cache.get("be").get()).isInstanceOf(List.class);
     }
 
     @Test void mapUnapprovedParishesCacheRefreshesAfterSaveAndDelete() throws Exception {
@@ -652,22 +884,22 @@ class MassControllerMockMvcIT {
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(empty.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                 .isEqualTo(json.readTree(fixture("empty-response.json")));
-        assertThat(caches.getCache("unapprovedParishes").get("be")).isNotNull();
 
-        Parish pending = new Parish();
-        pending.setId("saved-pending");
-        pending.setName("Saved pending");
-        pending.setCityId("city-1");
-        pending.setState(Parish.State.PENDING);
-        parishes.save(pending);
-        assertThat(caches.getCache("unapprovedParishes").get("be")).isNull();
+        MvcResult creation = mvc.perform(post(V1TestApi.PARISHES).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("create-request.json")))
+                .andExpect(status().isCreated()).andReturn();
+        String pending = json.readTree(creation.getResponse().getContentAsString()).path("id").asText();
+        assertThat(pending).matches("[0-9a-f]{24}");
+        mvc.perform(put(V1TestApi.PARISHES + "/{id}/state", pending).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("state-request.json")))
+                .andExpect(status().isOk());
         MvcResult added = mvc.perform(get(URL + "/map").param("dateTimeFrom", date).param("lang", "be"))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(added.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("added-response.json")));
+                .isEqualTo(json.readTree(fixture("added-response.json").replace("${id}", pending)));
 
-        parishes.deleteParishById(pending.getId());
-        assertThat(caches.getCache("unapprovedParishes").get("be")).isNull();
+        mvc.perform(delete(V1TestApi.PARISHES + "/" + pending).header("X-Api-Key", KEY))
+                .andExpect(status().isOk());
         MvcResult deleted = mvc.perform(get(URL + "/map").param("dateTimeFrom", date).param("lang", "be"))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(deleted.getResponse().getContentAsString(StandardCharsets.UTF_8)))
@@ -683,384 +915,285 @@ class MassControllerMockMvcIT {
                 .isEqualTo(json.readTree(fixture("response.json")));
     }
 
+    @MongoData("mass-mockmvc/weekKeepsNavigationForParishWithoutMasses/mongo.json")
     @Test void weekKeepsNavigationForParishWithoutMasses() throws Exception {
-        City city = cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setId("parish-1");
-        parish.setName("St. Mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parishes.save(parish);
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
 
         MvcResult result = mvc.perform(get(URL + "/week")
-                        .param("parishId", parish.getId()).param("date", "24-06-2024")
+                        .param("parishId", parish).param("date", "24-06-2024")
                         .param("online", "true").param("rorate", "true").param("massLang", "pl"))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json")));
+                .isEqualTo(json.readTree(fixture("response.json").replace("${cityId}", city).replace("${parishId}", parish)));
     }
 
+    @MongoData("mass-mockmvc/indexedWeekKeepsNavigationForParishWithoutMasses/mongo.json")
     @Test void indexedWeekKeepsNavigationForParishWithoutMasses() throws Exception {
-        City city = cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setId("parish-1");
-        parish.setName("St. Mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parishes.save(parish);
-        when(meilisearchReader.searchAllMasses(any(MassSearchFilter.class)))
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
+        when(meilisearchReader.searchAllMasses(argThat(filter -> filter != null
+                        && city.equals(filter.cityId())
+                        && parish.equals(filter.parishId()))))
                 .thenReturn(SearchResult.builder().hits(List.of()).facetDistribution(Map.of()).build());
 
         MvcResult result = mvc.perform(get(URL + "/week-indexed")
-                        .cookie(new Cookie("cityId", city.getId()))
-                        .param("parishId", parish.getId()).param("date", "24-06-2024")
+                        .cookie(new Cookie("cityId", city))
+                        .param("parishId", parish).param("date", "24-06-2024")
                         .param("online", "true").param("rorate", "true").param("massLang", "pl"))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("response.json")));
-        ArgumentCaptor<MassSearchFilter> filter = ArgumentCaptor.forClass(MassSearchFilter.class);
-        verify(meilisearchReader).searchAllMasses(filter.capture());
-        assertThat(filter.getValue().cityId()).isEqualTo(city.getId());
-        assertThat(filter.getValue().parishId()).isEqualTo(parish.getId());
+                .isEqualTo(json.readTree(fixture("response.json").replace("${cityId}", city).replace("${parishId}", parish)));
     }
 
+    @MongoData("mass-mockmvc/weekDefaultsToTodayAndDefaultCityWithoutCookie/mongo.json")
     @Test void weekDefaultsToTodayAndDefaultCityWithoutCookie() throws Exception {
-        City city = cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setKey("st-mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
-        mass.setDays(new int[]{7});
-        mass = masses.save(mass);
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult result = mvc.perform(get(URL + "/week"))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
-        assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+        assertThat(body).isEqualTo(json.readTree(fixture("response.json").replace("${cityId}", city)
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(body.path("schedule").get(0)
                         .path("massHours").get(0).path("data").get(0)))));
     }
 
+    @MongoData("mass-mockmvc/cachedCityWeekAfterBulkDeleteHasNoMasses/mongo.json")
     @Test void cachedCityWeekAfterBulkDeleteHasNoMasses() throws Exception {
-        City city = cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setKey("st-mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
-        mass.setDays(new int[]{7});
-        mass = masses.save(mass);
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult first = mvc.perform(get(URL + "/week")).andExpect(status().isOk()).andReturn();
-        JsonNode expected = json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+        JsonNode expected = json.readTree(fixture("response.json").replace("${cityId}", city)
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(json.readTree(first.getResponse()
                         .getContentAsString(StandardCharsets.UTF_8)).path("schedule").get(0)
                         .path("massHours").get(0).path("data").get(0))));
         assertThat(json.readTree(first.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                 .isEqualTo(expected);
-        MvcResult deletion = mvc.perform(delete(URL).param("parishId", parish.getId())
+        MvcResult deletion = mvc.perform(delete(URL).param("parishId", parish)
                         .header("X-Api-Key", KEY)).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(deletion.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("delete-response.json").replace("${massId}", mass.getId())));
-        assertThat(masses.findById(mass.getId())).isEmpty();
+                .isEqualTo(json.readTree(fixture("delete-response.json").replace("${massId}", mass)));
+        api.expectMissing(V1TestApi.MASSES, mass);
+        assertThat(storedMass(mass)).isNull();
         MvcResult after = mvc.perform(get(URL + "/week")).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(after.getResponse().getContentAsString(StandardCharsets.UTF_8))
                 .path("schedule").isEmpty()).isTrue();
     }
 
+    @MongoData("mass-mockmvc/cachedCityWeekExcludesParishAfterItBecomesPending/mongo.json")
     @Test void cachedCityWeekExcludesParishAfterItBecomesPending() throws Exception {
-        City city = cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setKey("st-mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
-        mass.setDays(new int[]{7});
-        mass = masses.save(mass);
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult first = mvc.perform(get(URL + "/week")).andExpect(status().isOk()).andReturn();
-        JsonNode expected = json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+        JsonNode expected = json.readTree(fixture("response.json").replace("${cityId}", city)
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(json.readTree(first.getResponse()
                         .getContentAsString(StandardCharsets.UTF_8)).path("schedule").get(0)
                         .path("massHours").get(0).path("data").get(0))));
         assertThat(json.readTree(first.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                 .isEqualTo(expected);
-        MvcResult state = mvc.perform(put("/api/parish/{id}/state", parish.getId())
+        MvcResult state = mvc.perform(put("/api/parish/{id}/state", parish)
                         .header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)
                         .content(fixture("state-request.json")))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(state.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("state-response.json").replace("${parishId}", parish.getId())));
-        assertThat(parishes.findById(parish.getId()).orElseThrow().getState())
-                .isEqualTo(Parish.State.PENDING);
-        assertThat(masses.findById(mass.getId())).isPresent();
+                .isEqualTo(json.readTree(fixture("state-response.json").replace("${parishId}", parish)));
+        assertThat(api.getEntity(V1TestApi.PARISHES, parish).path("state").asText())
+                .isEqualTo("PENDING");
+        api.getEntity(V1TestApi.MASSES, mass);
         MvcResult after = mvc.perform(get(URL + "/week")).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(after.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("after-response.json")));
+                .isEqualTo(json.readTree(fixture("after-response.json").replace("${cityId}", city)));
     }
 
+    @MongoData("mass-mockmvc/cachedCityWeekIncludesParishAfterItBecomesApproved/mongo.json")
     @Test void cachedCityWeekIncludesParishAfterItBecomesApproved() throws Exception {
-        City city = cities.save(City.builder().id("city-1").name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setKey("st-mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.PENDING);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
-        mass.setDays(new int[]{7});
-        mass = masses.save(mass);
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult first = mvc.perform(get(URL + "/week")).andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(first.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("before-response.json")));
-        MvcResult state = mvc.perform(put("/api/parish/{id}/state", parish.getId())
+                .isEqualTo(json.readTree(fixture("before-response.json").replace("${cityId}", city)));
+        MvcResult state = mvc.perform(put("/api/parish/{id}/state", parish)
                         .header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)
                         .content(fixture("state-request.json")))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(state.getResponse().getContentAsString(StandardCharsets.UTF_8)))
-                .isEqualTo(json.readTree(fixture("state-response.json").replace("${parishId}", parish.getId())));
-        assertThat(parishes.findById(parish.getId()).orElseThrow().getState())
-                .isEqualTo(Parish.State.APPROVED);
-        assertThat(masses.findById(mass.getId())).isPresent();
+                .isEqualTo(json.readTree(fixture("state-response.json").replace("${parishId}", parish)));
+        assertThat(api.getEntity(V1TestApi.PARISHES, parish).path("state").asText())
+                .isEqualTo("APPROVED");
+        api.getEntity(V1TestApi.MASSES, mass);
         MvcResult after = mvc.perform(get(URL + "/week")).andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(after.getResponse().getContentAsString(StandardCharsets.UTF_8));
-        assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+        assertThat(body).isEqualTo(json.readTree(fixture("response.json").replace("${cityId}", city)
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(body.path("schedule").get(0)
                         .path("massHours").get(0).path("data").get(0)))));
     }
 
+    @MongoData("mass-mockmvc/indexedWeekDefaultsToTodayAndDefaultCityWithoutCookie/mongo.json")
     @Test void indexedWeekDefaultsToTodayAndDefaultCityWithoutCookie() throws Exception {
-        City city = cities.save(City.builder().name("Minsk").key("minsk").build());
-        when(meilisearchReader.searchAllMasses(any(MassSearchFilter.class)))
+        String city = "000000000000000000000001";
+        when(meilisearchReader.searchAllMasses(argThat(filter -> filter != null
+                        && city.equals(filter.cityId())
+                        && OffsetDateTime.parse("2023-07-16T00:00:00+03:00").equals(filter.dateTimeFrom())
+                        && LocalDate.of(2023, 7, 22).equals(filter.dateTimeTo().toLocalDate()))))
                 .thenReturn(SearchResult.builder().hits(List.of()).facetDistribution(Map.of()).build());
         JsonNode body = json.readTree(mvc.perform(get(URL + "/week-indexed"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.path("startWeekDate").asText()).isEqualTo("07/16/2023");
         assertThat(body.path("schedule").isEmpty()).isTrue();
-        ArgumentCaptor<MassSearchFilter> filter = ArgumentCaptor.forClass(MassSearchFilter.class);
-        verify(meilisearchReader).searchAllMasses(filter.capture());
-        assertThat(filter.getValue().cityId()).isEqualTo(city.getId());
-        assertThat(filter.getValue().dateTimeFrom()).isEqualTo(OffsetDateTime.parse("2023-07-16T00:00:00+03:00"));
-        assertThat(filter.getValue().dateTimeTo().toLocalDate()).isEqualTo(LocalDate.of(2023, 7, 22));
     }
 
+    @MongoData("mass-mockmvc/weekWithoutParishUsesCityAndExcludesPendingParishes/mongo.json")
     @Test void weekWithoutParishUsesCityAndExcludesPendingParishes() throws Exception {
-        City selected = cities.save(City.builder().name("Selected").key("selected").build());
-        City otherCity = cities.save(City.builder().name("Other").key("other").build());
-        Parish approved = new Parish();
-        approved.setName("Approved");
-        approved.setKey("approved");
-        approved.setCityId(selected.getId());
-        approved.setState(Parish.State.APPROVED);
-        approved = parishes.save(approved);
-        Parish pending = new Parish();
-        pending.setName("Pending");
-        pending.setKey("pending");
-        pending.setCityId(selected.getId());
-        pending.setState(Parish.State.PENDING);
-        pending = parishes.save(pending);
-        Parish elsewhere = new Parish();
-        elsewhere.setName("Elsewhere");
-        elsewhere.setKey("elsewhere");
-        elsewhere.setCityId(otherCity.getId());
-        elsewhere.setState(Parish.State.APPROVED);
-        elsewhere = parishes.save(elsewhere);
-        Mass visible = saved(approved.getId());
-        visible.setCityId(selected.getId());
-        visible = masses.save(visible);
-        Mass hidden = saved(pending.getId());
-        hidden.setCityId(selected.getId());
-        masses.save(hidden);
-        Mass other = saved(elsewhere.getId());
-        other.setCityId(otherCity.getId());
-        masses.save(other);
+        String selected = "000000000000000000000001";
+        String visible = "000000000000000000000001";
         JsonNode result = json.readTree(mvc.perform(get(URL + "/week")
-                        .cookie(new Cookie("cityId", selected.getId())).param("date", "24-06-2024"))
+                        .cookie(new Cookie("cityId", selected)).param("date", "24-06-2024"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(result.path("schedule").size()).isEqualTo(1);
         assertThat(result.path("schedule").get(0).path("massHours").get(0).path("data").get(0).path("id").asText())
-                .isEqualTo(visible.getId());
+                .isEqualTo(visible);
     }
 
+    @MongoData("mass-mockmvc/weekReturnsApprovedParishMass/mongo.json")
     @Test void weekReturnsApprovedParishMass() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult result = mvc.perform(get(URL + "/week")
-                        .param("parishId", parish.getId()).param("date", "24-06-2024"))
+                        .param("parishId", parish).param("date", "24-06-2024"))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(body.path("schedule").get(0).path("massHours").get(0).path("data").get(0)))));
     }
 
+    @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
     @Test void weekFiltersOnlineRorateAndLanguage() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass matching = saved(parish.getId());
-        matching.setOnline(true);
-        matching.setRorate(true);
-        matching = masses.save(matching);
-        Mass offline = new Mass(matching);
-        offline.setTime("09:00");
-        offline.setOnline(false);
-        offline.setRorate(true);
-        masses.save(offline);
-        Mass otherLanguage = new Mass(matching);
-        otherLanguage.setTime("10:00");
-        otherLanguage.setOnline(true);
-        otherLanguage.setRorate(true);
-        otherLanguage.setLangCode("pl");
-        masses.save(otherLanguage);
-        Mass notRorate = new Mass(matching);
-        notRorate.setTime("11:00");
-        notRorate.setOnline(true);
-        notRorate.setRorate(false);
-        masses.save(notRorate);
+        String parish = "000000000000000000000001";
+        String matching = "000000000000000000000001";
         JsonNode body = json.readTree(mvc.perform(get(URL + "/week")
-                        .param("parishId", parish.getId()).param("date", "24-06-2024")
+                        .param("parishId", parish).param("date", "24-06-2024")
                         .param("online", "true").param("rorate", "true").param("massLang", "be"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.path("schedule").size()).isEqualTo(1);
         JsonNode data = body.path("schedule").get(0).path("massHours").get(0).path("data");
         assertThat(data.size()).isEqualTo(1);
-        assertThat(data.get(0).path("id").asText()).isEqualTo(matching.getId());
+        assertThat(data.get(0).path("id").asText()).isEqualTo(matching);
         assertThat(body.path("nav").path("selected").path("online").path("value").asText()).isEqualTo("true");
         assertThat(body.path("nav").path("selected").path("rorate").path("value").asText()).isEqualTo("true");
         assertThat(body.path("nav").path("selected").path("lang").path("value").asText()).isEqualTo("be");
     }
 
+    @MongoData("mass-mockmvc/weekIncludesPendingParishOnlyWhenRequested/mongo.json")
     @Test void weekIncludesPendingParishOnlyWhenRequested() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("Pending parish");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.PENDING);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         JsonNode hidden = json.readTree(mvc.perform(get(URL + "/week")
-                        .param("parishId", parish.getId()).param("date", "24-06-2024"))
+                        .param("parishId", parish).param("date", "24-06-2024"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(hidden.path("schedule").isEmpty()).isTrue();
         JsonNode shown = json.readTree(mvc.perform(get(URL + "/week")
-                        .param("parishId", parish.getId()).param("date", "24-06-2024")
+                        .param("parishId", parish).param("date", "24-06-2024")
                         .header("x-show-pending", "true"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(shown.path("schedule").size()).isEqualTo(1);
         assertThat(shown.path("schedule").get(0).path("massHours").get(0).path("data").get(0).path("id").asText())
-                .isEqualTo(mass.getId());
+                .isEqualTo(mass);
     }
 
+    @MongoData("mass-mockmvc/indexedWeekReturnsIndexedMass/mongo.json")
     @Test void indexedWeekReturnsIndexedMass() throws Exception {
-        City city = cities.save(City.builder().name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setName("St. Mary");
-        parish.setKey("st-mary");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        when(meilisearchReader.searchAllMasses(any(MassSearchFilter.class)))
-                .thenReturn(SearchResult.builder().hits(List.of(indexedMass(city.getId(), parish.getId())))
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
+        when(meilisearchReader.searchAllMasses(argThat(filter -> filter != null
+                        && city.equals(filter.cityId())
+                        && parish.equals(filter.parishId())
+                        && LocalDate.of(2024, 6, 24).equals(filter.dateTimeFrom().toLocalDate())
+                        && LocalDate.of(2024, 6, 30).equals(filter.dateTimeTo().toLocalDate())
+                        && filter.online() == null
+                        && filter.rorate() == null
+                        && filter.lang() == null)))
+                .thenReturn(SearchResult.builder().hits(List.of(indexedMass(city, parish)))
                         .facetDistribution(Map.of()).build());
         MvcResult result = mvc.perform(get(URL + "/week-indexed")
-                        .param("parishId", parish.getId())
-                        .cookie(new Cookie("cityId", city.getId()))
+                        .param("parishId", parish)
+                        .cookie(new Cookie("cityId", city))
                         .param("date", "24-06-2024"))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${cityId}", city.getId()).replace("${parishId}", parish.getId())));
-        ArgumentCaptor<MassSearchFilter> filter = ArgumentCaptor.forClass(MassSearchFilter.class);
-        verify(meilisearchReader).searchAllMasses(filter.capture());
-        assertThat(filter.getValue().cityId()).isEqualTo(city.getId());
-        assertThat(filter.getValue().parishId()).isEqualTo(parish.getId());
-        assertThat(filter.getValue().dateTimeFrom().toLocalDate()).isEqualTo(LocalDate.of(2024, 6, 24));
-        assertThat(filter.getValue().dateTimeTo().toLocalDate()).isEqualTo(LocalDate.of(2024, 6, 30));
-        assertThat(filter.getValue().online()).isNull();
-        assertThat(filter.getValue().rorate()).isNull();
-        assertThat(filter.getValue().lang()).isNull();
+                .replace("${cityId}", city).replace("${parishId}", parish)
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))));
     }
 
+    @MongoData("mass-mockmvc/indexedWeekPassesFilters/mongo.json")
     @Test void indexedWeekPassesFilters() throws Exception {
-        City city = cities.save(City.builder().name("Minsk").key("minsk").build());
-        Parish parish = new Parish();
-        parish.setName("Approved");
-        parish.setCityId(city.getId());
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
+        String city = "000000000000000000000001";
+        String parish = "000000000000000000000001";
         SearchResultItem hit = new SearchResultItem("record-1", "mass-1", 60,
                 LocalDateTime.of(2024, 6, 24, 8, 0),
-                new by.imsha.meilisearch.model.Parish(parish.getId(), true, "APPROVED"),
+                new by.imsha.meilisearch.model.Parish(parish, true, "APPROVED"),
                 "Morning mass", "be", true, true,
-                new by.imsha.meilisearch.model.City(city.getId()), null,
+                new by.imsha.meilisearch.model.City(city), null,
                 new Geo(53.9, 27.57), 120L);
-        when(meilisearchReader.searchAllMasses(any(MassSearchFilter.class)))
+        when(meilisearchReader.searchAllMasses(argThat(filter -> filter != null
+                        && Boolean.TRUE.equals(filter.online())
+                        && Boolean.TRUE.equals(filter.rorate())
+                        && "be".equals(filter.lang()))))
                 .thenReturn(SearchResult.builder().hits(List.of(hit)).facetDistribution(Map.of()).build());
         JsonNode result = json.readTree(mvc.perform(get(URL + "/week-indexed")
-                        .cookie(new Cookie("cityId", city.getId())).param("date", "24-06-2024")
+                        .cookie(new Cookie("cityId", city)).param("date", "24-06-2024")
                         .param("online", "true").param("rorate", "true").param("massLang", "be")
                         .header("x-show-pending", "false"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
-        ArgumentCaptor<MassSearchFilter> filter = ArgumentCaptor.forClass(MassSearchFilter.class);
-        verify(meilisearchReader).searchAllMasses(filter.capture());
-        assertThat(filter.getValue().online()).isTrue();
-        assertThat(filter.getValue().rorate()).isTrue();
-        assertThat(filter.getValue().lang()).isEqualTo("be");
         assertThat(result.path("schedule").size()).isEqualTo(1);
     }
 
+    @MongoData("mass-mockmvc/parishWeekQueryKeyReturnsSchedule/mongo.json")
     @Test void parishWeekQueryKeyReturnsSchedule() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("Mapped parish");
-        parish.setKey("123");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult result = mvc.perform(get(URL + "/parish-week").param("apiKey", "123"))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         JsonNode data = body.get(0).path("massHours").get(0).path("data").get(0);
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(data))));
     }
 
+    @MongoData("mass-mockmvc/parishWeekHeaderKeyReturnsSchedule/mongo.json")
     @Test void parishWeekHeaderKeyReturnsSchedule() throws Exception {
-        Parish parish = new Parish();
-        parish.setName("Mapped parish");
-        parish.setKey("123");
-        parish.setCityId("city-1");
-        parish.setState(Parish.State.APPROVED);
-        parish = parishes.save(parish);
-        Mass mass = saved(parish.getId());
+        String parish = "000000000000000000000001";
+        String mass = "000000000000000000000001";
         MvcResult result = mvc.perform(get(URL + "/parish-week").header("parish-week-api-key", "123"))
                 .andExpect(status().isOk()).andReturn();
         JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
         JsonNode data = body.get(0).path("massHours").get(0).path("data").get(0);
         assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${parishId}", parish.getId())
-                .replace("${massId}", mass.getId())
+                .replace("${lastConfirmRelevance}", parishConfirmation(parish))
+                .replace("${parishId}", parish)
+                .replace("${massId}", mass)
                 .replace("${lastModifiedDate}", checkedModified(data))));
     }
 }

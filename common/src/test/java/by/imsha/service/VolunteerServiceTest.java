@@ -1,5 +1,7 @@
 package by.imsha.service;
 
+import by.imsha.features.volunteer.VolunteerService;
+
 import api_specification.by.imsha.common.fusionauth.secured_client.api.FusionauthApiClient;
 import api_specification.by.imsha.common.fusionauth.secured_client.model.SearchUsersRequest;
 import api_specification.by.imsha.common.fusionauth.secured_client.model.UsersSearchResponse;
@@ -9,7 +11,7 @@ import api_specification.by.imsha.common.fusionauth.secured_client.model.UsersSe
 import by.imsha.properties.FusionauthProperties;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.ResponseEntity;
-import org.springframework.test.util.ReflectionTestUtils;
+import by.imsha.infrastructure.external.fusionauth.volunteer.FusionauthVolunteerDirectory;
 
 import java.util.List;
 
@@ -21,18 +23,17 @@ import static org.mockito.Mockito.when;
 
 class VolunteerServiceTest {
     private final FusionauthApiClient client = mock(FusionauthApiClient.class);
-    private final VolunteerService service = new VolunteerService(client);
+    private final VolunteerService service = createService();
 
-    private void configure() {
+    private VolunteerService createService() {
         FusionauthProperties properties = new FusionauthProperties();
         properties.setApplicationId("imsha");
         properties.setUserSearchPagination(2);
-        ReflectionTestUtils.setField(service, "fusionAuthProperties", properties);
+        return new VolunteerService(new FusionauthVolunteerDirectory(client, properties));
     }
 
     @Test
     void pagesUsersAndCountsOnlyVolunteersInTheConfiguredApplication() {
-        configure();
         var first = new UsersSearchResponse().users(List.of(
                 user("imsha", "Volunteer", "A", "B"),
                 user("other", "Volunteer", "C")));
@@ -51,7 +52,6 @@ class VolunteerServiceTest {
 
     @Test
     void fusionAuthFailureReturnsTheDocumentedFalseFallback() {
-        configure();
         when(client.searchUsers(any(SearchUsersRequest.class))).thenThrow(new IllegalStateException("unavailable"));
 
         assertThat(service.getVolunteerNeededMap().getOrDefault("A", true)).isFalse();
