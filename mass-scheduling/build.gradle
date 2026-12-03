@@ -1,0 +1,7 @@
+plugins {
+    id 'java-library'
+}
+
+dependencies {
+    implementation 'org.mnode.ical4j:ical4j:4.4.0'
+}
