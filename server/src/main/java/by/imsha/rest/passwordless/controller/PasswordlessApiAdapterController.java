@@ -1,9 +1,8 @@
 package by.imsha.rest.passwordless.controller;
 
-import by.imsha.rest.passwordless.handler.LoginHandler;
-import by.imsha.rest.passwordless.handler.StartHandler;
+import by.imsha.features.auth.passwordless.LoginHandler;
+import by.imsha.features.auth.passwordless.StartHandler;
 import by.imsha.rest.passwordless.mapper.PasswordlessAdapterMapper;
-import by.imsha.rest.passwordless.send.InterceptingCodeSender;
 import api_specification.by.imsha.server.passwordless.adapter.server.api.PasswordlessAdapterApiController;
 import api_specification.by.imsha.server.passwordless.adapter.server.model.FinishPasswordlessLoginRequest;
 import api_specification.by.imsha.server.passwordless.adapter.server.model.FinishPasswordlessLoginResponse;
@@ -48,16 +47,7 @@ public class PasswordlessApiAdapterController extends PasswordlessAdapterApiCont
     @Override
     public ResponseEntity<GeneratePasswordlessLoginCodeResponse> generatePasswordlessLoginCode(GeneratePasswordlessLoginCodeRequest generatePasswordlessLoginCodeRequest) {
 
-        //вместо отправки кода - перехватываем его
-        final InterceptingCodeSender interceptingCodeSender = new InterceptingCodeSender();
-
-        startHandler.handle(
-                passwordlessAdapterMapper.map(generatePasswordlessLoginCodeRequest),
-                interceptingCodeSender
-        );
-
-        //получаем перехваченный код
-        final String code = interceptingCodeSender.getCode();
+        String code = startHandler.generate(passwordlessAdapterMapper.map(generatePasswordlessLoginCodeRequest));
 
         return ResponseEntity.ok(
                 passwordlessAdapterMapper.mapToGenerateResponse(code)

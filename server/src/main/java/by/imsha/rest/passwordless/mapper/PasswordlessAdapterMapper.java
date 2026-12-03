@@ -6,8 +6,8 @@ import api_specification.by.imsha.server.passwordless.adapter.server.model.Gener
 import api_specification.by.imsha.server.passwordless.adapter.server.model.GeneratePasswordlessLoginCodeResponse;
 import api_specification.by.imsha.server.passwordless.adapter.server.model.StartPasswordlessLoginRequest;
 import by.imsha.properties.FusionauthProperties;
-import by.imsha.rest.passwordless.handler.LoginHandler;
-import by.imsha.rest.passwordless.handler.StartHandler;
+import by.imsha.features.auth.passwordless.LoginHandler;
+import by.imsha.features.auth.passwordless.StartHandler;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.Named;

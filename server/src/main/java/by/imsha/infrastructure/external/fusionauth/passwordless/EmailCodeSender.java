@@ -1,19 +1,17 @@
-package by.imsha.rest.passwordless.send;
+package by.imsha.infrastructure.external.fusionauth.passwordless;
 
-import api_specification.by.imsha.common.fusionauth.public_client.api.FusionauthPublicApiClient;
-import by.imsha.rest.passwordless.exception.PasswordlessApiException;
-import by.imsha.rest.passwordless.mapper.FusionauthMapper;
+import by.imsha.features.auth.passwordless.CodeSender;
+import by.imsha.infrastructure.external.fusionauth.FusionauthGateway;
+
+import by.imsha.features.auth.passwordless.PasswordlessApiException;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 
 @RequiredArgsConstructor
 @Validated
-@Slf4j
 public class EmailCodeSender implements CodeSender {
 
-    private final FusionauthPublicApiClient fusionauthPublicApiClient;
-    private final FusionauthMapper fusionauthMapper;
+    private final FusionauthGateway fusionauthGateway;
 
     /**
      * Отправить код пользователю
@@ -23,11 +21,7 @@ public class EmailCodeSender implements CodeSender {
      */
     public void send(final String userIdentifier, final String code) {
         try {
-            log.info("[VERBOSE] Send to: '{}', code: '{}'", userIdentifier, code);
-
-            fusionauthPublicApiClient.sendCodeByEmail(
-                    fusionauthMapper.map(code)
-            );
+            fusionauthGateway.sendPasswordlessCode(code);
         } catch (PasswordlessApiException passwordlessApiException) {
             throw passwordlessApiException;
         } catch (Exception exception) {

@@ -1,11 +1,11 @@
-package by.imsha.rest.passwordless.send;
+package by.imsha.features.auth.passwordless;
 
 import lombok.Getter;
 
 /**
  * Перехватчик кода, сохраняет значение, вместо отправки
  */
-public class InterceptingCodeSender implements CodeSender {
+final class InterceptingCodeSender implements CodeSender {
 
     @Getter
     private String code;

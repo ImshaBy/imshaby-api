@@ -5,6 +5,7 @@ import tools.jackson.databind.ObjectMapper;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
@@ -13,6 +14,8 @@ import org.junit.jupiter.api.parallel.ExecutionMode;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.cache.CacheManager;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.MediaType;
@@ -33,6 +36,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@ExtendWith(OutputCaptureExtension.class)
 @Testcontainers
 @SpringBootTest(classes = Application.class)
 @AutoConfigureMockMvc
@@ -78,7 +82,7 @@ class PasswordlessControllerMockMvcIT {
                 .willReturn(okJson("{\"code\":\"123456789\"}")));
     }
 
-    @Test void publicStartSendsCodeByEmail() throws Exception {
+    @Test void publicStartSendsCodeByEmail(CapturedOutput output) throws Exception {
         stubStart();
         IDENTITY.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/api/passwordless/send"))
                 .willReturn(ok()));
@@ -91,6 +95,7 @@ class PasswordlessControllerMockMvcIT {
                 .withRequestBody(containing("123456789")));
         assertFusionAuthBody("/api/passwordless/start", "start-request.json");
         assertFusionAuthBody("/api/passwordless/send", "send-request.json");
+        assertThat(output.getAll()).doesNotContain("123456789");
     }
 
     @Test void internalCodeReturnsGeneratedCodeWithoutSendingEmail() throws Exception {
@@ -103,7 +108,7 @@ class PasswordlessControllerMockMvcIT {
         assertFusionAuthBody("/api/passwordless/start", "start-request.json");
     }
 
-    @Test void publicLoginReturnsToken() throws Exception {
+    @Test void publicLoginReturnsToken(CapturedOutput output) throws Exception {
         IDENTITY.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/api/passwordless/login"))
                 .willReturn(okJson("{\"token\":\"token-1\"}")));
         assertJson(mvc.perform(post(LOGIN).contentType(MediaType.APPLICATION_JSON)
@@ -112,6 +117,7 @@ class PasswordlessControllerMockMvcIT {
         IDENTITY.verify(1, postRequestedFor(urlEqualTo("/api/passwordless/login"))
                 .withRequestBody(containing("123456789")));
         assertFusionAuthBody("/api/passwordless/login", "login-request.json");
+        assertThat(output.getAll()).doesNotContain("123456789", "token-1");
     }
 
     @Test void unknownApplicationIsRejectedBeforeCallingFusionAuth() throws Exception {

@@ -1,45 +1,37 @@
-package by.imsha.rest.passwordless.handler;
+package by.imsha.features.auth.passwordless;
 
-import by.imsha.rest.passwordless.exception.PasswordlessApiException;
-import by.imsha.rest.passwordless.mapper.FusionauthMapper;
-import by.imsha.rest.passwordless.send.CodeSender;
-import api_specification.by.imsha.common.fusionauth.secured_client.api.FusionauthApiClient;
-import api_specification.by.imsha.common.fusionauth.secured_client.model.StartPasswordlessLoginRequest;
-import api_specification.by.imsha.common.fusionauth.secured_client.model.StartPasswordlessLoginResponse;
+import by.imsha.features.auth.passwordless.PasswordlessApiException;
+import by.imsha.infrastructure.external.fusionauth.FusionauthGateway;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
 @Component
 @RequiredArgsConstructor
 @Validated
-@Slf4j
 public class StartHandler {
 
-    private final FusionauthApiClient fusionauthApiClient;
+    private final FusionauthGateway fusionauthGateway;
     private final CodeSender defaultCodeSender;
-    private final FusionauthMapper fusionauthMapper;
 
     public void handle(@Valid @NotNull(message = "Входные параметры обязательны для заполнения") final Input input) {
         handle(input, defaultCodeSender);
     }
 
-    public void handle(@Valid @NotNull(message = "Входные параметры обязательны для заполнения") final Input input,
-                       @NotNull final CodeSender codeSender) {
-        log.info("Start passwordless login. Data: '{}'", input);
+    public String generate(@Valid @NotNull(message = "Входные параметры обязательны для заполнения") final Input input) {
+        var sender = new InterceptingCodeSender();
+        handle(input, sender);
+        return sender.getCode();
+    }
 
+    private void handle(Input input, CodeSender codeSender) {
         try {
-            StartPasswordlessLoginResponse response = fusionauthApiClient.startPasswordlessLogin(
-                    fusionauthMapper.map(input)
-            ).getBody();
-
-            codeSender.send(input.getLoginId(), response.getCode());
+            codeSender.send(input.getLoginId(), fusionauthGateway.startPasswordless(input.getApplicationId(), input.getLoginId()));
         } catch (PasswordlessApiException passwordlessApiException) {
             throw passwordlessApiException;
         } catch (Exception exception) {
