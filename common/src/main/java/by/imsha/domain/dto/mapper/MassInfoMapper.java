@@ -1,13 +1,14 @@
 package by.imsha.domain.dto.mapper;
 
-import by.imsha.domain.Mass;
-import by.imsha.domain.Parish;
+import by.imsha.domain.DeprecatedMass;
+import by.imsha.infrastructure.persistence.mass.entity.Mass;
+import by.imsha.infrastructure.persistence.parish.entity.Parish;
 import by.imsha.domain.dto.CityName;
 import by.imsha.domain.dto.MassInfo;
 import by.imsha.domain.dto.MassParishInfo;
 import by.imsha.domain.dto.UpdateMassInfo;
-import by.imsha.service.CityService;
-import by.imsha.service.ParishService;
+import by.imsha.domain.city.service.CityDomainService;
+import by.imsha.domain.parish.service.ParishDomainService;
 import by.imsha.utils.UserLocaleHolder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -28,13 +29,13 @@ import static by.imsha.utils.LocalizedUtils.getLocalizedMassNotes;
 public abstract class MassInfoMapper {
 
     @Autowired
-    ParishService parishService;
+    ParishDomainService parishService;
 
     @Autowired
     MassParishInfoMapper massParishInfoMapper;
 
     @Autowired
-    CityService cityService;
+    CityDomainService cityService;
 
     @Autowired
     CityNameMapper cityNameMapper;
@@ -44,7 +45,7 @@ public abstract class MassInfoMapper {
     @Mapping(source = "mass", target = "city")
     public abstract MassInfo toMassInfo(Mass mass);
 
-    public abstract Mass updateMassFromDTO(UpdateMassInfo massInfo, @MappingTarget Mass mass);
+    public abstract void updateMassFromDTO(UpdateMassInfo massInfo, @MappingTarget DeprecatedMass mass);
 
     protected String convertNotesToInfo(final Mass mass) {
         return getLocalizedMassNotes(mass, UserLocaleHolder.getUserLocale().orElse(null));

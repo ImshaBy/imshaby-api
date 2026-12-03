@@ -1,0 +1,52 @@
+{
+  "parish": [
+    {
+      "_id": "initial",
+      "key": "initial",
+      "name": "Initial",
+      "state": "INITIAL",
+      "cityId": "city-1",
+      "gps": {
+        "latitude": 53.900001525878906,
+        "longitude": 27.56999969482422
+      },
+      "localizedInfo": {
+        "en-US": {
+          "_class": "by.imsha.domain.LocalizedParish",
+          "lang": "en-US",
+          "originObjId": "initial",
+          "name": "Translated initial"
+        }
+      }
+    },
+    {
+      "_id": "pending",
+      "key": "pending",
+      "name": "Pending",
+      "state": "PENDING",
+      "cityId": "city-1"
+    },
+    {
+      "_id": "disabled",
+      "key": "disabled",
+      "name": "Disabled",
+      "state": "DISABLED",
+      "cityId": "city-1",
+      "gps": {
+        "latitude": 53.900001525878906,
+        "longitude": 27.56999969482422
+      }
+    },
+    {
+      "_id": "approved",
+      "key": "approved",
+      "name": "Approved",
+      "state": "APPROVED",
+      "cityId": "city-1",
+      "gps": {
+        "latitude": 53.900001525878906,
+        "longitude": 27.56999969482422
+      }
+    }
+  ]
+}

@@ -1,0 +1,589 @@
+openapi: "3.0.3"
+info:
+  title: "Parish Management API"
+  version: "2.0.0"
+security:
+  - ApiKey: []
+  - Bearer: []
+paths:
+  "/api/v2/parishes":
+    post:
+      operationId: "createParish"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ParishInput"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Parish"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "500":
+          description: "Duplicate resource"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+    get:
+      operationId: "filterParishes"
+      parameters:
+        - name: "filter"
+          in: "query"
+          required: true
+          schema:
+            type: "string"
+        - name: "offset"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 0
+        - name: "limit"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 10
+        - name: "sort"
+          in: "query"
+          required: false
+          schema:
+            type: "string"
+            default: "+name"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                type: "array"
+                items:
+                  $ref: "#/components/schemas/Parish"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+      tags:
+        - "ParishManagement"
+  "/api/v2/parishes/{parishId}":
+    get:
+      operationId: "retrieveParish"
+      parameters:
+        - name: "parishId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Parish"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+    put:
+      operationId: "updateParish"
+      parameters:
+        - name: "parishId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ParishInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "500":
+          description: "Duplicate resource"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+    delete:
+      operationId: "removeParish"
+      parameters:
+        - name: "parishId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "cascade"
+          in: "query"
+          required: false
+          schema:
+            type: "boolean"
+            default: false
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CascadeResult"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+  "/api/v2/parishes/{parishId}/state":
+    get:
+      operationId: "getParishState"
+      parameters:
+        - name: "parishId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      security: []
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/ParishStateInfo"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+    put:
+      operationId: "updateParishState"
+      parameters:
+        - name: "parishId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/ParishStateInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+  "/api/v2/parishes/{parishId}/lang/{locale}":
+    put:
+      operationId: "createLocalizedParish"
+      parameters:
+        - name: "parishId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "locale"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "imsha-locale"
+          x-field-extra-annotation: "@by.imsha.validation.common.AvailableLocale(field = \"locale\", message = \"PARISH.001\")"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LocalizedParishInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+  "/api/v2/parishes/user/{userId}":
+    get:
+      operationId: "retrieveParishByUser"
+      parameters:
+        - name: "userId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/Parish"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "ParishManagement"
+components:
+  securitySchemes:
+    ApiKey:
+      type: "apiKey"
+      in: "header"
+      name: "X-Api-Key"
+    Bearer:
+      type: "http"
+      scheme: "bearer"
+  schemas:
+    Parish:
+      type: "object"
+      required:
+        - "name"
+        - "cityId"
+        - "state"
+      properties:
+        name:
+          type: "string"
+        shortName:
+          type: "string"
+        imgPath:
+          type: "string"
+        address:
+          type: "string"
+        supportPhone:
+          type: "string"
+        email:
+          type: "string"
+        key:
+          type: "string"
+        phone:
+          type: "string"
+        lastModifiedEmail:
+          type: "string"
+        website:
+          type: "string"
+        broadcastUrl:
+          type: "string"
+        gps:
+          $ref: "#/components/schemas/CoordinateDetails"
+        updatePeriodInDays:
+          type: "integer"
+          format: "int32"
+        id:
+          type: "string"
+        userId:
+          type: "string"
+        cityId:
+          type: "string"
+        state:
+          type: "string"
+          enum:
+            - "INITIAL"
+            - "PENDING"
+            - "APPROVED"
+            - "DISABLED"
+        localizedInfo:
+          type: "object"
+          nullable: true
+          additionalProperties:
+            type: "object"
+            additionalProperties:
+              type: "string"
+        needUpdate:
+          type: "boolean"
+        lastMassActualDate:
+          type: "string"
+          description: "Local date and time in Europe/Minsk in dd-MM-yyyy HH:mm:ss format."
+        lastModifiedDate:
+          type: "string"
+          description: "Local date and time in Europe/Minsk in dd-MM-yyyy HH:mm:ss format."
+        lastConfirmRelevance:
+          type: "string"
+          description: "Local date and time in Europe/Minsk in dd-MM-yyyy HH:mm:ss format."
+    ParishInput:
+      type: "object"
+      required:
+        - "name"
+        - "cityId"
+        - "state"
+      properties:
+        name:
+          type: "string"
+          x-not-null-message: "PARISH.003"
+          x-size-message: "PARISH.003"
+          minLength: 1
+        shortName:
+          type: "string"
+        imgPath:
+          type: "string"
+        address:
+          type: "string"
+        supportPhone:
+          type: "string"
+        email:
+          type: "string"
+          x-field-extra-annotation: "@jakarta.validation.constraints.Email(message = \"PARISH.005\")"
+        key:
+          type: "string"
+          x-field-extra-annotation: "@tools.jackson.databind.annotation.JsonDeserialize(using = by.imsha.serializers.TrimStringDeserializer.class)"
+        phone:
+          type: "string"
+        lastModifiedEmail:
+          type: "string"
+          x-field-extra-annotation: "@jakarta.validation.constraints.Email(message = \"PARISH.006\")"
+        website:
+          type: "string"
+        broadcastUrl:
+          type: "string"
+        gps:
+          $ref: "#/components/schemas/CoordinateInput"
+        updatePeriodInDays:
+          type: "integer"
+          format: "int32"
+          default: 14
+        id:
+          type: "string"
+        userId:
+          type: "string"
+        cityId:
+          type: "string"
+          x-not-null-message: "PARISH.004"
+          x-size-message: "PARISH.004"
+          minLength: 1
+        state:
+          type: "string"
+          enum:
+            - "INITIAL"
+            - "PENDING"
+            - "APPROVED"
+            - "DISABLED"
+          x-not-null-message: "PARISH.007"
+        localizedInfo:
+          type: "object"
+          nullable: true
+          default: {}
+          additionalProperties:
+            type: "object"
+            additionalProperties: true
+        needUpdate:
+          type: "boolean"
+        lastMassActualDate:
+          type: "string"
+          format: "imsha-local-date-time"
+        lastModifiedDate:
+          type: "string"
+          format: "imsha-local-date-time"
+        lastConfirmRelevance:
+          type: "string"
+          format: "imsha-local-date-time"
+    ParishInfo:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        shortName:
+          type: "string"
+        imgPath:
+          type: "string"
+        address:
+          type: "string"
+        supportPhone:
+          type: "string"
+        email:
+          type: "string"
+        key:
+          type: "string"
+          x-field-extra-annotation: "@tools.jackson.databind.annotation.JsonDeserialize(using = by.imsha.serializers.TrimStringDeserializer.class)"
+        phone:
+          type: "string"
+        lastModifiedEmail:
+          type: "string"
+        website:
+          type: "string"
+        broadcastUrl:
+          type: "string"
+        gps:
+          $ref: "#/components/schemas/Coordinate"
+        updatePeriodInDays:
+          type: "integer"
+          format: "int32"
+    Coordinate:
+      type: "object"
+      properties:
+        latitude:
+          type: "number"
+          format: "float"
+        longitude:
+          type: "number"
+          format: "float"
+    CoordinateInput:
+      type: "object"
+      properties:
+        latitude:
+          type: "number"
+          format: "float"
+          description: "Latitude between -90 and 90 degrees."
+          x-field-extra-annotation: "@com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.FAIL)"
+        longitude:
+          type: "number"
+          format: "float"
+          description: "Longitude between -180 and 180 degrees."
+          x-field-extra-annotation: "@com.fasterxml.jackson.annotation.JsonSetter(nulls = com.fasterxml.jackson.annotation.Nulls.FAIL)"
+    CoordinateDetails:
+      type: "object"
+      properties:
+        latitude:
+          type: "number"
+          format: "float"
+        longitude:
+          type: "number"
+          format: "float"
+        latitudeAsString:
+          type: "string"
+        longitudeAsString:
+          type: "string"
+    LocalizedParishInfo:
+      type: "object"
+      required:
+        - "name"
+      properties:
+        address:
+          type: "string"
+        shortName:
+          type: "string"
+        name:
+          type: "string"
+          minLength: 1
+          x-not-null-message: "PARISH.002"
+          x-size-message: "PARISH.002"
+    ParishStateInfo:
+      type: "object"
+      required:
+        - "state"
+      properties:
+        state:
+          type: "string"
+          enum:
+            - "INITIAL"
+            - "PENDING"
+            - "APPROVED"
+            - "DISABLED"
+          x-not-null-message: "PARISH.401"
+    UpdateEntityInfo:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        status:
+          type: "string"
+          enum:
+            - "UPDATED"
+            - "DELETED"
+    CascadeResult:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        status:
+          type: "string"
+          enum:
+            - "UPDATED"
+            - "DELETED"
+        relatedEntities:
+          type: "array"
+          x-field-extra-annotation: "@com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)"
+          items:
+            $ref: "#/components/schemas/UpdateEntityInfo"

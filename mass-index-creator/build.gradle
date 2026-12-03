@@ -32,6 +32,7 @@ dependencies {
     annotationProcessor libs.lombok
     annotationProcessor libs.lombok.mapstruct.binding
 
+    testImplementation(testFixtures(project(':common')))
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher
     testImplementation libs.spring.boot.starter

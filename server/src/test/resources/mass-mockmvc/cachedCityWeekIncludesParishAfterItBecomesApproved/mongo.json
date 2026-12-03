@@ -1,0 +1,57 @@
+{
+  "city": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "key": "minsk",
+      "name": "Minsk",
+      "localizedInfo": {}
+    }
+  ],
+  "mass": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "cityId": "000000000000000000000001",
+      "parishId": "000000000000000000000001",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "3600"
+      },
+      "localizedInfo": {},
+      "deleted": false,
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "calendar": {
+        "dtstart": {
+          "$date": "2023-07-09T05:00:00.000Z"
+        },
+        "rrule": "FREQ=WEEKLY;BYDAY=SU",
+        "exdates": []
+      }
+    }
+  ],
+  "parish": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "state": "PENDING",
+      "localizedInfo": {},
+      "updatePeriodInDays": 14,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2099-01-01T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "name": "St. Mary",
+      "key": "st-mary",
+      "cityId": "000000000000000000000001"
+    }
+  ]
+}

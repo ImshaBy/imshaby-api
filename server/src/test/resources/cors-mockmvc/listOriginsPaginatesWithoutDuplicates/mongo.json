@@ -1,0 +1,16 @@
+{
+  "cors": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "origin": "https://one.example.org"
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000002"
+      },
+      "origin": "https://two.example.org"
+    }
+  ]
+}

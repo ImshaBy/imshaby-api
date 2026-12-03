@@ -1,0 +1,265 @@
+openapi: "3.0.3"
+info:
+  title: "Webhook Management API"
+  version: "2.0.0"
+security:
+  - ApiKey: []
+  - Bearer: []
+paths:
+  "/api/v2/webhooks/city":
+    post:
+      operationId: "createCityWebHook"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/WebHookInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EntityWebhook"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "500":
+          description: "Duplicate resource"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "WebhookManagement"
+  "/api/v2/webhooks/parish":
+    post:
+      operationId: "createParishWebHook"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/WebHookInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EntityWebhook"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "500":
+          description: "Duplicate resource"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "WebhookManagement"
+  "/api/v2/webhooks":
+    get:
+      operationId: "getAllHooks"
+      parameters:
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 0
+        - name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 40
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/WebhookPage"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "500":
+          description: "Request failed"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "WebhookManagement"
+  "/api/v2/webhooks/{id}":
+    get:
+      operationId: "getHook"
+      description: Authentication is required except for the literal IDs parish and mass.
+      security:
+        - ApiKey: []
+        - Bearer: []
+        - {}
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/EntityWebhook"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "WebhookManagement"
+    delete:
+      operationId: "deleteHook"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "WebhookManagement"
+components:
+  securitySchemes:
+    ApiKey:
+      type: "apiKey"
+      in: "header"
+      name: "X-Api-Key"
+    Bearer:
+      type: "http"
+      scheme: "bearer"
+  schemas:
+    EntityWebhook:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        key:
+          type: "string"
+        url:
+          type: "string"
+        type:
+          type: "string"
+          description: "Subscriptions created by this API use city or parish."
+    WebHookInfo:
+      type: "object"
+      required:
+        - "key"
+        - "url"
+      properties:
+        key:
+          type: "string"
+          x-not-null-message: "WEBHOOK.001"
+        url:
+          type: "string"
+          x-not-null-message: "WEBHOOK.002"
+    WebhookPage:
+      type: "object"
+      properties:
+        content:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/EntityWebhook"
+        pageable:
+          type: "object"
+          properties:
+            pageNumber:
+              type: "integer"
+              format: "int32"
+            pageSize:
+              type: "integer"
+              format: "int32"
+            sort:
+              type: "array"
+              items:
+                type: "object"
+            offset:
+              type: "integer"
+              format: "int64"
+            paged:
+              type: "boolean"
+            unpaged:
+              type: "boolean"
+        last:
+          type: "boolean"
+        totalPages:
+          type: "integer"
+          format: "int32"
+        totalElements:
+          type: "integer"
+          format: "int64"
+        size:
+          type: "integer"
+          format: "int32"
+        number:
+          type: "integer"
+          format: "int32"
+        sort:
+          type: "array"
+          items:
+            type: "object"
+        first:
+          type: "boolean"
+        numberOfElements:
+          type: "integer"
+          format: "int32"
+        empty:
+          type: "boolean"
+    UpdateEntityInfo:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        status:
+          type: "string"
+          enum:
+            - "UPDATED"
+            - "DELETED"

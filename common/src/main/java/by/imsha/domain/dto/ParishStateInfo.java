@@ -1,6 +1,6 @@
 package by.imsha.domain.dto;
 
-import by.imsha.domain.Parish;
+import by.imsha.infrastructure.persistence.parish.entity.Parish;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.Value;

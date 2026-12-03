@@ -1,6 +1,6 @@
 package by.imsha.domain.dto.mapper;
 
-import by.imsha.domain.Cors;
+import by.imsha.infrastructure.persistence.cors.entity.Cors;
 import by.imsha.domain.dto.CorsInfo;
 import org.mapstruct.Mapper;
 import org.mapstruct.MappingTarget;

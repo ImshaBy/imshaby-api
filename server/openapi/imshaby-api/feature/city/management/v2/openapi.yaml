@@ -1,0 +1,320 @@
+openapi: "3.0.3"
+info:
+  title: "City Management API"
+  version: "2.0.0"
+security:
+  - ApiKey: []
+  - Bearer: []
+paths:
+  "/api/v2/cities":
+    post:
+      operationId: "createCity"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CityInfo"
+      responses:
+        "201":
+          description: "Created"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/City"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "500":
+          description: "Duplicate resource"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "CityManagement"
+    get:
+      operationId: "getAllCity"
+      parameters:
+        - name: "page"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 0
+            minimum: 0
+        - name: "size"
+          in: "query"
+          required: false
+          schema:
+            type: "integer"
+            format: "int32"
+            default: 40
+            minimum: 1
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/CityPage"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+      tags:
+        - "CityManagement"
+  "/api/v2/cities/{id}":
+    get:
+      operationId: "getCity"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/City"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "CityManagement"
+    put:
+      operationId: "updateCity"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/CityInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "500":
+          description: "Duplicate resource"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "CityManagement"
+    delete:
+      operationId: "deleteCity"
+      parameters:
+        - name: "id"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "CityManagement"
+  "/api/v2/cities/{cityId}/lang/{locale}":
+    put:
+      operationId: "createLocalizedCity"
+      parameters:
+        - name: "cityId"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+        - name: "locale"
+          in: "path"
+          required: true
+          schema:
+            type: "string"
+            format: "imsha-locale"
+          x-field-extra-annotation: "@by.imsha.validation.common.AvailableLocale(field = \"locale\", message = \"CITY.002\")"
+      requestBody:
+        required: true
+        content:
+          "application/json":
+            schema:
+              $ref: "#/components/schemas/LocalizedCityInfo"
+      responses:
+        "200":
+          description: "OK"
+          content:
+            "application/json":
+              schema:
+                $ref: "#/components/schemas/UpdateEntityInfo"
+        "400":
+          description: "Invalid request or constraint violation"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+        "401":
+          description: "Authentication required"
+        "404":
+          description: "Resource not found"
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+      tags:
+        - "CityManagement"
+components:
+  securitySchemes:
+    ApiKey:
+      type: "apiKey"
+      in: "header"
+      name: "X-Api-Key"
+    Bearer:
+      type: "http"
+      scheme: "bearer"
+  schemas:
+    City:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        name:
+          type: "string"
+        key:
+          type: "string"
+        localizedInfo:
+          type: "object"
+          additionalProperties:
+            type: "object"
+            additionalProperties:
+              type: "string"
+    CityInfo:
+      type: "object"
+      properties:
+        name:
+          type: "string"
+        key:
+          type: "string"
+          x-field-extra-annotation: "@tools.jackson.databind.annotation.JsonDeserialize(using = by.imsha.serializers.TrimStringDeserializer.class)"
+    LocalizedCityInfo:
+      type: "object"
+      required:
+        - "name"
+      properties:
+        name:
+          type: "string"
+          minLength: 1
+          x-not-null-message: "CITY.001"
+          x-size-message: "CITY.001"
+    CityPage:
+      type: "object"
+      properties:
+        content:
+          type: "array"
+          items:
+            $ref: "#/components/schemas/City"
+        pageable:
+          type: "object"
+          properties:
+            pageNumber:
+              type: "integer"
+              format: "int32"
+            pageSize:
+              type: "integer"
+              format: "int32"
+            sort:
+              type: "array"
+              items:
+                type: "object"
+            offset:
+              type: "integer"
+              format: "int64"
+            paged:
+              type: "boolean"
+            unpaged:
+              type: "boolean"
+        last:
+          type: "boolean"
+        totalPages:
+          type: "integer"
+          format: "int32"
+        totalElements:
+          type: "integer"
+          format: "int64"
+        size:
+          type: "integer"
+          format: "int32"
+        number:
+          type: "integer"
+          format: "int32"
+        sort:
+          type: "array"
+          items:
+            type: "object"
+        first:
+          type: "boolean"
+        numberOfElements:
+          type: "integer"
+          format: "int32"
+        empty:
+          type: "boolean"
+    UpdateEntityInfo:
+      type: "object"
+      properties:
+        id:
+          type: "string"
+        status:
+          type: "string"
+          enum:
+            - "UPDATED"
+            - "DELETED"

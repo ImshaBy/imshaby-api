@@ -1,8 +1,8 @@
 package by.imsha.domain.dto.mapper;
 
-import by.imsha.domain.City;
+import by.imsha.infrastructure.persistence.city.entity.City;
 import by.imsha.domain.dto.CityName;
-import by.imsha.service.CityService;
+import by.imsha.domain.city.service.CityDomainService;
 import by.imsha.utils.UserLocaleHolder;
 import org.mapstruct.Mapper;
 import org.mapstruct.NullValueCheckStrategy;
@@ -19,7 +19,7 @@ import static by.imsha.utils.LocalizedUtils.getLocalizedCityName;
 public class CityNameMapper {
 
     @Autowired
-    private CityService cityService;
+    private CityDomainService cityService;
 
     public CityName mapToCityName(City city) {
         return Optional.ofNullable(getLocalizedCityName(city, UserLocaleHolder.getUserLocale().orElse(null)))

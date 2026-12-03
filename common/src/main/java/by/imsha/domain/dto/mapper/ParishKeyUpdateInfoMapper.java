@@ -1,6 +1,6 @@
 package by.imsha.domain.dto.mapper;
 
-import by.imsha.domain.Parish;
+import by.imsha.infrastructure.persistence.parish.entity.Parish;
 import by.imsha.domain.dto.ParishKeyUpdateInfo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

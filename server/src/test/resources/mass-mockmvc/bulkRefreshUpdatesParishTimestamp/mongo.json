@@ -1,0 +1,22 @@
+{
+  "parish": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "state": "APPROVED",
+      "localizedInfo": {},
+      "updatePeriodInDays": 14,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2099-01-01T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "name": "St. Mary",
+      "cityId": "city-1",
+      "key": "fixture-parish"
+    }
+  ]
+}

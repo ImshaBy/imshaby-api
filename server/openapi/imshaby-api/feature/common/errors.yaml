@@ -1,0 +1,43 @@
+openapi: 3.0.3
+info:
+  title: Shared API error
+  version: 2.0.0
+paths: {}
+components:
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [timestamp, requestInfo, errors]
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        requestInfo:
+          type: object
+          properties:
+            uri:
+              type: string
+            method:
+              type: string
+            pathInfo:
+              type: string
+              nullable: true
+            query:
+              type: string
+              nullable: true
+        errors:
+          type: array
+          items:
+            type: object
+            properties:
+              field:
+                type: string
+                nullable: true
+              code:
+                type: string
+                nullable: true
+              message:
+                type: string
+                nullable: true
+              payload:
+                nullable: true

@@ -7,7 +7,6 @@ import tools.jackson.databind.ValueSerializer;
 import tools.jackson.databind.SerializationContext;
 import org.springframework.stereotype.Component;
 
-import java.io.IOException;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.ZonedDateTime;
@@ -22,15 +21,19 @@ import java.time.format.DateTimeFormatter;
 @Component
 public class CustomLocalDateTimeSerializer extends ValueSerializer<LocalDateTime> {
 
-    private String dateTimeFormat = "dd-MM-yyyy HH:mm:ss";
-    private DateTimeFormatter formatter = DateTimeFormatter.ofPattern(dateTimeFormat);
-
+    private static final DateTimeFormatter FORMATTER = DateTimeFormatter.ofPattern("dd-MM-yyyy HH:mm:ss");
 
     @Override
-    public void serialize(LocalDateTime date, JsonGenerator gen, SerializationContext provider)
-            {
-        ZonedDateTime timeString = ServiceUtils.localDateTimeToZoneDateTime(date, ZoneId.systemDefault(), ServiceUtils.BEL_ZONE_ID);
-        gen.writeString(timeString.format(formatter));
+    public void serialize(LocalDateTime date, JsonGenerator gen, SerializationContext provider) {
+        gen.writeString(format(date));
+    }
+
+    public static String format(LocalDateTime date) {
+        if (date == null) {
+            return null;
+        }
+        ZonedDateTime local = ServiceUtils.localDateTimeToZoneDateTime(date, ZoneId.systemDefault(), ServiceUtils.BEL_ZONE_ID);
+        return local.format(FORMATTER);
     }
 
 

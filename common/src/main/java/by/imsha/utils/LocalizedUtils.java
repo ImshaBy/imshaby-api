@@ -1,11 +1,11 @@
 package by.imsha.utils;
 
-import by.imsha.domain.City;
+import by.imsha.infrastructure.persistence.city.entity.City;
 import by.imsha.domain.LocalizedCity;
 import by.imsha.domain.LocalizedMass;
 import by.imsha.domain.LocalizedParish;
-import by.imsha.domain.Mass;
-import by.imsha.domain.Parish;
+import by.imsha.infrastructure.persistence.mass.entity.Mass;
+import by.imsha.infrastructure.persistence.parish.entity.Parish;
 import lombok.experimental.UtilityClass;
 
 import java.util.Optional;

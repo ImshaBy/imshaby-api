@@ -1,0 +1,28 @@
+{
+  "city": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "key": "city-first",
+      "name": "First city",
+      "localizedInfo": {}
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000002"
+      },
+      "key": "city-second",
+      "name": "Second city",
+      "localizedInfo": {}
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000003"
+      },
+      "key": "city-third",
+      "name": "Third city",
+      "localizedInfo": {}
+    }
+  ]
+}

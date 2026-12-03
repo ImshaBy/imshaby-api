@@ -1,6 +1,6 @@
 package by.imsha;
 
-import by.imsha.service.MassIndexService;
+import by.imsha.features.mass.index.MassIndexService;
 import by.imsha.utils.Constants;
 import by.imsha.utils.UserLocaleHolder;
 import org.springframework.boot.SpringApplication;

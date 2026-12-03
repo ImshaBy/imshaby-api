@@ -1,0 +1,75 @@
+{
+  "city": [
+    {
+      "_id": "monthly-city",
+      "name": "Monthly city",
+      "key": "monthly-city"
+    }
+  ],
+  "mass": [
+    {
+      "_id": "active-series",
+      "cityId": "monthly-city",
+      "parishId": "monthly-parish",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "2700"
+      },
+      "deleted": false,
+      "calendar": {
+        "dtstart": {
+          "$date": "2026-10-09T08:45:00Z"
+        },
+        "rrule": "FREQ=MONTHLY;BYDAY=2FR",
+        "exdates": []
+      }
+    },
+    {
+      "_id": "cancelled-occurrence",
+      "cityId": "monthly-city",
+      "parishId": "monthly-parish",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "2700"
+      },
+      "deleted": false,
+      "calendar": {
+        "dtstart": {
+          "$date": "2026-10-09T08:45:00Z"
+        },
+        "rrule": "FREQ=MONTHLY;BYDAY=2FR",
+        "exdates": [
+          {
+            "$date": "2026-11-13T08:45:00Z"
+          }
+        ]
+      }
+    },
+    {
+      "_id": "deleted-series",
+      "cityId": "monthly-city",
+      "parishId": "monthly-parish",
+      "langCode": "be",
+      "duration": {
+        "$numberLong": "2700"
+      },
+      "deleted": true,
+      "calendar": {
+        "dtstart": {
+          "$date": "2026-10-09T08:45:00Z"
+        },
+        "rrule": "FREQ=MONTHLY;BYDAY=2FR",
+        "exdates": []
+      }
+    }
+  ],
+  "parish": [
+    {
+      "_id": "monthly-parish",
+      "name": "Monthly parish",
+      "key": "monthly-parish",
+      "cityId": "monthly-city",
+      "state": "APPROVED"
+    }
+  ]
+}

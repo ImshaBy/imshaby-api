@@ -1,0 +1,74 @@
+{
+  "city": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "key": "minsk",
+      "name": "Minsk",
+      "localizedInfo": {}
+    }
+  ],
+  "parish": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "state": "PENDING",
+      "localizedInfo": {},
+      "updatePeriodInDays": 14,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2099-01-01T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "name": "Pending parish",
+      "address": "Church street 1",
+      "imgPath": "/pending.jpg",
+      "gps": {
+        "latitude": 53.5,
+        "longitude": 27.25
+      },
+      "cityId": "000000000000000000000001",
+      "key": "pending-parish"
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000002"
+      },
+      "state": "APPROVED",
+      "localizedInfo": {},
+      "updatePeriodInDays": 14,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2099-01-01T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "name": "APPROVED",
+      "cityId": "000000000000000000000001",
+      "key": "approved"
+    },
+    {
+      "_id": {
+        "$oid": "000000000000000000000003"
+      },
+      "state": "DISABLED",
+      "localizedInfo": {},
+      "updatePeriodInDays": 14,
+      "needUpdate": false,
+      "lastConfirmRelevance": {
+        "$date": "2099-01-01T12:00:00Z"
+      },
+      "lastModifiedDate": {
+        "$date": "2023-07-16T16:43:01Z"
+      },
+      "name": "DISABLED",
+      "cityId": "000000000000000000000001",
+      "key": "disabled"
+    }
+  ]
+}
