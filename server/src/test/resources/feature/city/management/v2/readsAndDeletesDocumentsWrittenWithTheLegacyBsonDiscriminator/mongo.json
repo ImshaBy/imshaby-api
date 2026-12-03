@@ -1,0 +1,12 @@
+{
+  "city": [
+    {
+      "_id": {
+        "$oid": "000000000000000000000001"
+      },
+      "_class": "by.imsha.domain.City",
+      "key": "legacy-city",
+      "name": "Legacy City"
+    }
+  ]
+}
