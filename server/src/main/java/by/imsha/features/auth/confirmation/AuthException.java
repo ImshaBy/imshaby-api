@@ -1,4 +1,4 @@
-package by.imsha.rest.auth.exception;
+package by.imsha.features.auth.confirmation;
 
 /**
  * Исключение в процессе аутентификации

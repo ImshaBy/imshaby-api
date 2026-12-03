@@ -1,16 +1,13 @@
-package by.imsha.rest.passwordless.handler;
+package by.imsha.features.auth.passwordless;
 
-import by.imsha.rest.passwordless.exception.PasswordlessApiException;
-import api_specification.by.imsha.common.fusionauth.public_client.api.FusionauthPublicApiClient;
-import api_specification.by.imsha.common.fusionauth.public_client.model.SendCodeByEmailRequest;
-import by.imsha.rest.passwordless.mapper.FusionauthMapper;
+import by.imsha.features.auth.passwordless.PasswordlessApiException;
+import by.imsha.infrastructure.external.fusionauth.FusionauthGateway;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.Value;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 import org.springframework.validation.annotation.Validated;
 
@@ -20,21 +17,15 @@ import org.springframework.validation.annotation.Validated;
 @Component
 @RequiredArgsConstructor
 @Validated
-@Slf4j
 public class LoginHandler {
 
-    private final FusionauthPublicApiClient fusionauthPublicApiClient;
-    private final FusionauthMapper fusionauthMapper;
+    private final FusionauthGateway fusionauthGateway;
 
     public String handle(@Valid @NotNull(message = "Входные параметры обязательны для заполнения")
                          Input input) {
         try {
-            log.info("[VERBOSE] Received code: '{}'", input.getCode());
 
-            return fusionauthPublicApiClient.authByCode(
-                            fusionauthMapper.map(input)
-                    ).getBody()
-                    .getToken();
+            return fusionauthGateway.finishPasswordless(input.getCode());
         } catch (Exception exception) {
             throw new PasswordlessApiException("Ошибка при получении токена через Passwordless API", true, exception);
         }

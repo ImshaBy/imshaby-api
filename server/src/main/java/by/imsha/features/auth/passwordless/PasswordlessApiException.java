@@ -1,4 +1,4 @@
-package by.imsha.rest.passwordless.exception;
+package by.imsha.features.auth.passwordless;
 
 import lombok.Getter;
 

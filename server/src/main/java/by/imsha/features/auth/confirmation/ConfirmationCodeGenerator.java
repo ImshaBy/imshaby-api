@@ -1,4 +1,4 @@
-package by.imsha.rest.auth.handler;
+package by.imsha.features.auth.confirmation;
 
 import org.apache.commons.lang3.RandomStringUtils;
 import org.springframework.cache.annotation.CachePut;

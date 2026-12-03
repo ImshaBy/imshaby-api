@@ -5,7 +5,8 @@ import by.imsha.exception.InvalidFilterException;
 import by.imsha.exception.ResourceNotFoundException;
 import by.imsha.exception.model.ErrorResponse;
 import by.imsha.exception.model.RequestInfo;
-import by.imsha.rest.passwordless.exception.PasswordlessApiException;
+import by.imsha.features.auth.confirmation.AuthException;
+import by.imsha.features.auth.passwordless.PasswordlessApiException;
 import by.imsha.utils.DateTimeProvider;
 import by.imsha.validation.ConstraintViolationPayloadBase64Coder;
 import jakarta.servlet.http.HttpServletRequest;
@@ -168,19 +169,25 @@ public class ApplicationExceptionHandler extends ResponseEntityExceptionHandler 
         );
     }
 
+    @ExceptionHandler(AuthException.class)
+    public ResponseEntity<Object> handleAuthException(AuthException exception, WebRequest request) {
+        log.error("Confirmation code delivery failed");
+        return handleExceptionInternal(NOT_LOGGABLE_EXCEPTION, null, new HttpHeaders(),
+                HttpStatus.INTERNAL_SERVER_ERROR, request);
+    }
+
     @ExceptionHandler(PasswordlessApiException.class)
     public ResponseEntity<Object> handleException(final PasswordlessApiException exception, final WebRequest webRequest) {
+        log.error("Passwordless API request failed");
         if (exception.isNotifiable()) {
             return handleExceptionInternal(
-                    exception,
+                    NOT_LOGGABLE_EXCEPTION,
                     null,
                     new HttpHeaders(),
                     HttpStatus.INTERNAL_SERVER_ERROR,
                     webRequest
             );
         } else {
-            log.error("Passwordless API request handling exception! ", exception);
-
             return ResponseEntity.ok().build();
         }
 

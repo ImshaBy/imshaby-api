@@ -1,4 +1,4 @@
-package by.imsha.rest.passwordless.send;
+package by.imsha.features.auth.passwordless;
 
 import jakarta.validation.constraints.NotBlank;
 import org.springframework.validation.annotation.Validated;

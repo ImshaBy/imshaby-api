@@ -3,8 +3,8 @@ package by.imsha.rest.auth.mapper;
 import api_specification.by.imsha.server.auth.server.model.CodeVerificationResponse;
 import api_specification.by.imsha.server.auth.server.model.SendVerificationCodeToEmailRequest;
 import api_specification.by.imsha.server.auth.server.model.VerifyCodeRequest;
-import by.imsha.rest.auth.handler.RequestCodeHandler;
-import by.imsha.rest.auth.handler.VerifyCodeHandler;
+import by.imsha.features.auth.confirmation.RequestCodeHandler;
+import by.imsha.features.auth.confirmation.VerifyCodeHandler;
 import org.mapstruct.Mapper;
 
 @Mapper(componentModel = "spring")
