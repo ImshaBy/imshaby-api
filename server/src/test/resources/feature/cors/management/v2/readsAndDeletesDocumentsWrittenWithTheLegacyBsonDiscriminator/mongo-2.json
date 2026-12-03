@@ -1,0 +1,9 @@
+{
+  "cors": [
+    {
+      "_id": "legacy-origin",
+      "_class": "by.imsha.domain.Cors",
+      "origin": "https://legacy.example.org"
+    }
+  ]
+}

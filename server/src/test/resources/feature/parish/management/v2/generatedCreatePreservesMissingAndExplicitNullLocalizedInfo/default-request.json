@@ -1,0 +1,10 @@
+{
+  "state": "INITIAL",
+  "name": "Default localization",
+  "cityId": "city-1",
+  "key": "default",
+  "gps": {
+    "latitude": 53.9,
+    "longitude": 27.56
+  }
+}
