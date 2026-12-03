@@ -2,6 +2,7 @@ import org.openapitools.generator.gradle.plugin.tasks.GenerateTask
 
 plugins {
     id 'java-library'
+    id 'java-test-fixtures'
     alias(libs.plugins.spring.boot) apply false
     alias(libs.plugins.dependency.management)
     alias(libs.plugins.openapi.generator)
@@ -51,6 +52,8 @@ dependencies {
     annotationProcessor libs.lombok
     annotationProcessor libs.lombok.mapstruct.binding
 
+    testFixturesImplementation libs.spring.boot.starter.test
+    testFixturesImplementation 'org.mongodb:mongodb-driver-sync'
     testImplementation libs.spring.boot.starter.test
     testRuntimeOnly libs.junit.platform.launcher
 }
