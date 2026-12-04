@@ -101,8 +101,6 @@ public class SecurityConfig {
                             .requestMatchers(HttpMethod.GET, "/api/mass/week-indexed").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/mass/parish-week").permitAll()
                             .requestMatchers(HttpMethod.GET, "/api/parish/*/state", "/api/v2/parishes/*/state").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/hook/parish", "/api/v2/webhooks/parish").permitAll()
-                            .requestMatchers(HttpMethod.GET, "/hook/mass", "/api/v2/webhooks/mass").permitAll()
                             .requestMatchers(HttpMethod.GET, "/status").permitAll()
                             .requestMatchers("/swagger-ui/**", "/v3/api-docs/**", "/v3/api-docs.yaml").permitAll()
                             .anyRequest().authenticated()

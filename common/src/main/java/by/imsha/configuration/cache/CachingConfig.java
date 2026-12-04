@@ -24,7 +24,6 @@ public class CachingConfig {
                         b -> b.name("parishCache").entryCapacity(100).expireAfterWrite(14, TimeUnit.DAYS),
                         b -> b.name("cityCache").expireAfterWrite(1, TimeUnit.DAYS),
                         b -> b.name("massCache").expireAfterWrite(14, TimeUnit.DAYS),
-                        b -> b.name("webhookCache").entryCapacity(100),
                         b -> b.name("pendingParishes").expireAfterWrite(14, TimeUnit.DAYS),
                         b -> b.name("citiesWithParishCache").entryCapacity(1).expireAfterWrite(1, TimeUnit.DAYS),
                         b -> b.name("corsConfiguration").expireAfterWrite(1, TimeUnit.HOURS),
