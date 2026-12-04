@@ -20,7 +20,6 @@ public class ImshaProperties {
      * Токен аутентификации (куда-то?)
      */
     @NotBlank
-    private String webHookToken;
     /**
      * Имя куки локали
      */
