@@ -52,7 +52,6 @@ class ParishRelevanceControllerMockMvcIT {
     @Test
     void relevancePathsRequireAValidCredential() throws Exception {
         assertGuarded(mvc, GET, "/api/v2/parishes/expired");
-        assertGuarded(mvc, GET, "/api/v2/parishes/week/expired");
         assertGuarded(mvc, POST, "/api/v2/parishes/missing/confirm-relevance");
     }
 }

@@ -3,7 +3,6 @@ package by.imsha.rest;
 import by.imsha.infrastructure.persistence.parish.entity.Parish;
 import by.imsha.domain.dto.LocalizedParishInfo;
 import by.imsha.domain.dto.ParishInfo;
-import by.imsha.domain.dto.ParishKeyUpdateInfo;
 import by.imsha.domain.dto.ParishStateInfo;
 import by.imsha.domain.dto.UpdateEntitiesInfo;
 import by.imsha.domain.dto.UpdateEntityInfo;
@@ -12,7 +11,6 @@ import by.imsha.validation.common.AvailableLocale;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.annotation.Validated;
@@ -25,10 +23,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
-import java.time.LocalDate;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import by.imsha.features.parish.management.service.ParishManagementService;
 import by.imsha.features.parish.relevance.service.ParishRelevanceService;
 
@@ -81,13 +77,11 @@ public class ParishController {
         return ResponseEntity.ok(managementService.createLocalizedParish(id, locale, localizedParishInfo));
     }
 
-
     @DeleteMapping("/{parishId}")
     public ResponseEntity<UpdateEntityInfo> removeParish(@PathVariable("parishId") String id,
                                                          @RequestParam(value = "cascade", defaultValue = "false") Boolean cascade) {
         return ResponseEntity.ok(managementService.removeParish(id, cascade));
     }
-
 
     @GetMapping("/user/{userId}")
     public ResponseEntity<Parish> retrieveParishByUser(@PathVariable("userId") String userId) {
@@ -98,15 +92,6 @@ public class ParishController {
     public ResponseEntity<ParishExpirationInfo> getParishExpirationInfo() {
         return ResponseEntity.ok(relevanceService.getParishExpirationInfo());
     }
-
-    //TODO вынести логику в сервис и тогда покрыть контроллер тестами
-    @GetMapping("/week/expired")
-    public ResponseEntity<Set<ParishKeyUpdateInfo>> retrieveParishKeysWithExpiredMasses(
-            @DateTimeFormat(pattern = "dd-MM-yyyy")
-            @RequestParam(value = "date", required = false) LocalDate date) {
-        return ResponseEntity.ok(relevanceService.retrieveParishKeysWithExpiredMasses(date));
-    }
-
 
     @GetMapping
     public ResponseEntity<List<Parish>> filterParishes(@RequestParam("filter") String filter,
