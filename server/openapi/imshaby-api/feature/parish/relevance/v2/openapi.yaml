@@ -20,39 +20,6 @@ paths:
           description: "Authentication required"
       tags:
         - "ParishRelevance"
-  "/api/v2/parishes/week/expired":
-    get:
-      operationId: "retrieveParishKeysWithExpiredMasses"
-      parameters:
-        - name: "date"
-          in: "query"
-          required: false
-          schema:
-            type: "string"
-            format: "imsha-week-date"
-            example: "23-06-2018"
-          description: "Reference date in dd-MM-yyyy. Defaults to today in the server time zone."
-          x-field-extra-annotation: "@org.springframework.format.annotation.DateTimeFormat(pattern = \"dd-MM-yyyy\")"
-      responses:
-        "200":
-          description: "OK"
-          content:
-            "application/json":
-              schema:
-                type: "array"
-                uniqueItems: true
-                items:
-                  $ref: "#/components/schemas/ParishKeyUpdateInfo"
-        "400":
-          description: "Invalid request or constraint violation"
-          content:
-            application/json:
-              schema:
-                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
-        "401":
-          description: "Authentication required"
-      tags:
-        - "ParishRelevance"
   "/api/v2/parishes/{parishId}/confirm-relevance":
     post:
       operationId: "confirmRelevance"
@@ -117,22 +84,6 @@ components:
         lastConfirmRelevance:
           type: "string"
           description: "Local date and time in Europe/Minsk in dd-MM-yyyy HH:mm:ss format."
-    ParishKeyUpdateInfo:
-      type: "object"
-      properties:
-        id:
-          type: "string"
-        key:
-          type: "string"
-        name:
-          type: "string"
-        supportPhone:
-          type: "string"
-        phone:
-          type: "string"
-        updatePeriodInDays:
-          type: "integer"
-          format: "int32"
     UpdateEntitiesInfo:
       type: "object"
       properties:
