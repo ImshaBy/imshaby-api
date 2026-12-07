@@ -93,6 +93,9 @@ public final class ScheduleRule {
         Instant last = until != null && until.isBefore(upperBound) ? until : upperBound;
         LocalDateTime from = LocalDate.ofInstant(lowerBound, zone).minusDays(1).atStartOfDay();
         LocalDateTime through = LocalDate.ofInstant(last, zone).plusDays(1).atStartOfDay();
+        // TODO Before enabling v2 in the frontend, bound recurrence expansion.
+        // getDates materializes the entire range before streaming. A SECONDLY rule
+        // over a year can exhaust memory even when the caller needs only one match.
         return recurrence.getDates(start, from.atZone(zone), through.atZone(zone)).stream()
                 .map(Instant::from)
                 .filter(instant -> !instant.isBefore(lowerBound) && instant.isBefore(upperBound)
