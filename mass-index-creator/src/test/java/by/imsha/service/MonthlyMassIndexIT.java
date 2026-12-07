@@ -100,7 +100,7 @@ class MonthlyMassIndexIT {
                 .dateTimeTo(OffsetDateTime.parse("2026-11-21T23:59:59+03:00"))
                 .build()).hits();
         assertThat(hits).extracting(SearchResultItem::massId, SearchResultItem::dateTime, SearchResultItem::duration)
-                .containsExactly(tuple("active-series", LocalDateTime.of(2026, 11, 13, 11, 45), 2700));
+                .containsExactly(tuple("active-series", LocalDateTime.of(2026, 11, 13, 12, 45), 2700));
     }
 
     @MongoData("mass-index/indexesWeeklySeriesAfterItsFirstCancellation/mongo.json")

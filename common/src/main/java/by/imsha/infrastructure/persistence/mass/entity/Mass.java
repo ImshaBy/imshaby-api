@@ -5,10 +5,11 @@ import by.imsha.serializers.CustomLocalDateTimeSerializer;
 import by.imsha.validation.mass.MassGroups;
 import by.imsha.validation.mass.ValidMassCalendar;
 import by.imsha.validation.mass.UniqueMass;
+import by.imsha.validation.mass.ValidTimezone;
 import tools.jackson.databind.annotation.JsonSerialize;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.GroupSequence;
+import jakarta.validation.Valid;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 import org.springframework.data.annotation.Id;
@@ -30,7 +31,6 @@ import java.util.Map;
 @TypeAlias("by.imsha.domain.Mass")
 @Data
 @NoArgsConstructor
-@GroupSequence({Mass.class, MassGroups.Duplicate.class})
 @UniqueMass(groups = MassGroups.Duplicate.class, message = "MASS.011")
 public class Mass {
 
@@ -65,15 +65,18 @@ public class Mass {
 
     @NotNull(message = "MASS.015")
     @ValidMassCalendar(message = "MASS.016")
+    @Valid
     private CalendarDescription calendar;
 
-    public record CalendarDescription(Instant dtstart, String rrule, List<Instant> exdates) {
+    public record CalendarDescription(Instant dtstart, String rrule,
+                                      @ValidTimezone(message = "MASS.017") String timezone,
+                                      List<Instant> exdates) {
         public CalendarDescription {
             exdates = exdates == null ? List.of() : List.copyOf(exdates);
         }
 
-        public CalendarDescription(Instant dtstart, String rrule) {
-            this(dtstart, rrule, List.of());
+        public CalendarDescription(Instant dtstart, String rrule, String timezone) {
+            this(dtstart, rrule, timezone, List.of());
         }
     }
 

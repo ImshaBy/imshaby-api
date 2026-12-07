@@ -16,6 +16,7 @@
         "$date": "2023-07-16T16:43:01Z"
       },
       "calendar": {
+        "timezone": "Europe/Minsk",
         "dtstart": {
           "$date": "2025-01-06T05:00:00.000Z"
         },
@@ -39,6 +40,7 @@
         "$date": "2023-07-16T16:43:01Z"
       },
       "calendar": {
+        "timezone": "Europe/Minsk",
         "dtstart": {
           "$date": "2025-01-06T06:00:00.000Z"
         },

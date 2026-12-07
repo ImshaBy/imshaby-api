@@ -7,6 +7,8 @@ import by.imsha.domain.dto.MassSchedule;
 import by.imsha.domain.dto.UpdateMassInfo;
 import by.imsha.domain.dto.mapper.DeprecatedMassMapper;
 import by.imsha.domain.dto.mapper.MassInfoMapper;
+import by.imsha.domain.mass.schedule.MassCalendarMapper;
+import by.imsha.utils.DateTimeProvider;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 import lombok.RequiredArgsConstructor;
@@ -27,6 +29,8 @@ public class DeprecatedMassService {
     private final DeprecatedMassMapper deprecatedMassMapper;
     private final MassInfoMapper massInfoMapper;
     private final Validator validator;
+    private final MassCalendarMapper massCalendarMapper;
+    private final DateTimeProvider dateTimeProvider;
 
     public List<MassDay> parishWeek(String parishId, LocalDate startDate) {
         return massService.parishWeek(parishId, startDate);
@@ -38,11 +42,17 @@ public class DeprecatedMassService {
     }
 
     public DeprecatedMass createMass(DeprecatedMass mass) {
+        defaultStartDate(mass, null);
+        validate(mass);
         Mass created = massService.createMass(deprecatedMassMapper.toMass(mass));
         return deprecatedMassMapper.toDeprecatedMass(created);
     }
 
     public DeprecatedMass updateMass(DeprecatedMass mass) {
+        if (mass.isPeriodic() && mass.getStartDate() == null) {
+            defaultStartDate(mass, massService.requireMassForUpdate(mass.getId()));
+        }
+        validate(mass);
         Mass updated = massService.updateMass(deprecatedMassMapper.toMass(mass));
         return deprecatedMassMapper.toDeprecatedMass(updated);
     }
@@ -76,12 +86,30 @@ public class DeprecatedMassService {
         if (changes != null) {
             massInfoMapper.updateMassFromDTO(changes, editable);
         }
-        var violations = validator.validate(editable);
-        if (!violations.isEmpty()) {
-            throw new ConstraintViolationException(violations);
-        }
+        defaultStartDate(editable, stored);
+        validate(editable);
         Mass updated = massService.updateMass(deprecatedMassMapper.toMass(editable));
         return deprecatedMassMapper.toDeprecatedMass(updated);
     }
 
+    private void validate(DeprecatedMass mass) {
+        var violations = validator.validate(mass);
+        if (!violations.isEmpty()) {
+            throw new ConstraintViolationException(violations);
+        }
+    }
+
+    private void defaultStartDate(DeprecatedMass mass, Mass stored) {
+        if (!mass.isPeriodic() || mass.getStartDate() != null) {
+            return;
+        }
+        if (stored != null && stored.getCalendar() != null) {
+            var rule = massCalendarMapper.toScheduleRule(stored.getCalendar());
+            if (!rule.single()) {
+                mass.setStartDate(LocalDate.ofInstant(rule.start().toInstant(), BEL_ZONE_ID));
+                return;
+            }
+        }
+        mass.setStartDate(dateTimeProvider.nowZoned().withZoneSameInstant(BEL_ZONE_ID).toLocalDate());
+    }
 }

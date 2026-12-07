@@ -17,6 +17,7 @@
       },
       "deleted": false,
       "calendar": {
+        "timezone": "Europe/Berlin",
         "dtstart": {
           "$date": "2026-10-09T08:45:00Z"
         },
@@ -34,13 +35,14 @@
       },
       "deleted": false,
       "calendar": {
+        "timezone": "Europe/Berlin",
         "dtstart": {
           "$date": "2026-10-09T08:45:00Z"
         },
         "rrule": "FREQ=MONTHLY;BYDAY=2FR",
         "exdates": [
           {
-            "$date": "2026-11-13T08:45:00Z"
+            "$date": "2026-11-13T09:45:00Z"
           }
         ]
       }
@@ -55,6 +57,7 @@
       },
       "deleted": true,
       "calendar": {
+        "timezone": "Europe/Berlin",
         "dtstart": {
           "$date": "2026-10-09T08:45:00Z"
         },

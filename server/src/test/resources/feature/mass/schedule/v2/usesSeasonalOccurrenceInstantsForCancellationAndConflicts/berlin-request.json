@@ -1,0 +1,1 @@
+{"cityId":"city-1","parishId":"monthly-test-parish","langCode":"be","timezone":"Europe/Berlin","dtstart":"2026-03-22T07:00:00Z","rrule":"FREQ=WEEKLY;BYDAY=SU;UNTIL=20261025T070000Z","duration":3600,"notes":"Weekly Mass","online":false,"rorate":false}

@@ -2,7 +2,6 @@ package by.imsha.validation.mass;
 
 import by.imsha.domain.DeprecatedMass;
 import by.imsha.utils.Constants;
-import by.imsha.utils.DateTimeProvider;
 import by.imsha.validation.ConstraintViolationPayloadBase64Coder;
 import tools.jackson.core.JacksonException;
 import jakarta.validation.ConstraintValidator;
@@ -41,7 +40,6 @@ public class DeprecatedMassDaysValidator implements ConstraintValidator<Deprecat
     //для закрепления ошибки за полем, используем поле days
     public static final String DAYS_FIELD_NAME = "days";
 
-    private final DateTimeProvider dateTimeProvider;
     private final ConstraintViolationPayloadBase64Coder constraintViolationPayloadBase64Coder;
 
     @Override
@@ -89,13 +87,10 @@ public class DeprecatedMassDaysValidator implements ConstraintValidator<Deprecat
     private boolean isValid1WeekPeriod(final DeprecatedMass mass, final ConstraintValidatorContext context) {
         final LocalDate endDate = mass.getEndDate();
 
-        if (endDate == null) {
+        final LocalDate startDate = mass.getStartDate();
+        if (startDate == null || endDate == null) {
             return true;
         }
-
-        final LocalDate startDate = mass.getStartDate() == null
-                ? dateTimeProvider.today()
-                : mass.getStartDate();
 
         //нет возможности проверить дни, если дата начала больше даты окончания
         if (startDate.isAfter(endDate)) {

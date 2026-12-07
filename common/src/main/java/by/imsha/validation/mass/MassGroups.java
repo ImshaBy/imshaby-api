@@ -1,5 +1,8 @@
 package by.imsha.validation.mass;
 
+import jakarta.validation.GroupSequence;
+import jakarta.validation.groups.Default;
+
 /**
  * Группы валидаций для месс
  */
@@ -23,7 +26,8 @@ public class MassGroups {
     public interface Duplicate {
     }
 
-    public interface StartWeekday {
+    @GroupSequence({Default.class, Duplicate.class})
+    public interface ScheduleWrite {
     }
 
 }

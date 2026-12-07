@@ -35,10 +35,6 @@ public class DeprecatedMassGroupSequenceProvider implements DefaultGroupSequence
                         ? MassGroups.Periodic.class
                         : MassGroups.Single.class
         );
-        if (mass.isPeriodic()) {
-            defaultGroupSequence.add(MassGroups.StartWeekday.class);
-        }
-
         return defaultGroupSequence;
     }
 }
