@@ -54,7 +54,8 @@ public class MassPersistenceService {
 
     public boolean addExdate(String id, Mass.CalendarDescription calendar, Instant start) {
         var query = activeMass(id).addCriteria(Criteria.where("calendar.dtstart").is(calendar.dtstart())
-                .and("calendar.rrule").is(calendar.rrule()));
+                .and("calendar.rrule").is(calendar.rrule())
+                .and("calendar.timezone").is(calendar.timezone()));
         var update = new Update().addToSet("calendar.exdates", start).set("lastModifiedDate", LocalDateTime.now());
         return mongoTemplate.updateFirst(query, update, Mass.class).getMatchedCount() > 0;
     }

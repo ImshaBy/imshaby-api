@@ -17,6 +17,7 @@
       },
       "deleted": false,
       "calendar": {
+        "timezone": "Europe/Minsk",
         "dtstart": {
           "$date": "2026-11-13T05:45:00Z"
         },

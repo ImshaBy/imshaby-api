@@ -5,6 +5,7 @@ import by.imsha.exception.ResourceNotFoundException;
 import by.imsha.infrastructure.persistence.mass.service.MassPersistenceService;
 import by.imsha.mass.scheduling.application.ScheduleConflict;
 import by.imsha.domain.mass.schedule.MassCalendarMapper;
+import by.imsha.validation.mass.MassGroups;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,6 +33,7 @@ public class MassDomainService {
             @CacheEvict(cacheNames = "massCache", key = "'massesByCity:' + #p0.cityId"),
             @CacheEvict(cacheNames = "massCache", key = "'massesByParish:' + #p0.parishId")
     })
+    @Validated(MassGroups.ScheduleWrite.class)
     public Mass create(@Valid Mass mass) {
         return persistence.insert(mass);
     }
@@ -41,6 +43,7 @@ public class MassDomainService {
             @CacheEvict(cacheNames = "massCache", key = "'massesByCity:' + #p0.cityId"),
             @CacheEvict(cacheNames = "massCache", key = "'massesByParish:' + #p0.parishId")
     })
+    @Validated(MassGroups.ScheduleWrite.class)
     public synchronized Mass updateMass(@Valid Mass mass) {
         if (!persistence.existsById(mass.getId())) {
             throw new ResourceNotFoundException("resource not found");

@@ -82,7 +82,7 @@ components:
   schemas:
     MassScheduleFields:
       type: object
-      required: [cityId, parishId, langCode, rrule, duration]
+      required: [cityId, parishId, langCode, rrule, timezone, duration]
       properties:
         cityId:
           type: string
@@ -100,8 +100,12 @@ components:
           type: string
           minLength: 1
           description: >
-            iCalendar recurrence rule without the RRULE prefix, evaluated in UTC.
-            DTSTART must match the recurrence rule.
+            iCalendar recurrence rule without the RRULE prefix, evaluated in timezone.
+            DTSTART must match the recurrence rule. UNTIL is in UTC.
+        timezone:
+          type: string
+          description: Time zone ID or offset for the recurrence, including one-time schedules.
+          example: Europe/Minsk
         duration:
           type: integer
           format: int32

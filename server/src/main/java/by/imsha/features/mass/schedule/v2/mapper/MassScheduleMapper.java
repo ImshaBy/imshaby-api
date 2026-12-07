@@ -31,12 +31,13 @@ public interface MassScheduleMapper {
     Mass toMass(MassScheduleInput input);
 
     default Mass.CalendarDescription toCalendar(MassScheduleInput input) {
-        return new Mass.CalendarDescription(input.getDtstart().toInstant(), input.getRrule());
+        return new Mass.CalendarDescription(input.getDtstart().toInstant(), input.getRrule(), input.getTimezone());
     }
 
     @BeanMapping(builder = @Builder(disableBuilder = true))
     @Mapping(target = "dtstart", ignore = true)
     @Mapping(target = "rrule", source = "calendar.rrule")
+    @Mapping(target = "timezone", source = "calendar.timezone")
     @Mapping(target = "exdates", ignore = true)
     MassScheduleDetails toDetails(Mass mass);
 

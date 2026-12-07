@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Optional;
 
@@ -101,14 +102,18 @@ public class MassService {
         String updatedId = null;
         if (start.isBefore(from)) {
             Instant cutoff = from.minusSeconds(1);
-            var truncated = new CalendarSchedule(start, calendar.rrule(), calendar.exdates()).withUntil(cutoff);
-            baseMass.setCalendar(new Mass.CalendarDescription(truncated.dtstart(), truncated.rrule(), truncated.exdates()));
+            var truncated = new CalendarSchedule(start, calendar.rrule(), ZoneId.of(calendar.timezone()),
+                    calendar.exdates()).withUntil(cutoff);
+            var exclusions = calendar.exdates().stream().filter(date -> !date.isAfter(cutoff)).toList();
+            baseMass.setCalendar(new Mass.CalendarDescription(
+                    truncated.dtstart(), truncated.rrule(), calendar.timezone(), exclusions));
             updatedId = massPersistenceService.save(baseMass).getId();
         }
 
         if (nextStart != null) {
             Mass remainder = updatedId == null ? baseMass : new Mass(baseMass);
-            remainder.setCalendar(new Mass.CalendarDescription(nextStart, calendar.rrule()));
+            var exclusions = calendar.exdates().stream().filter(date -> !date.isBefore(nextStart)).toList();
+            remainder.setCalendar(new Mass.CalendarDescription(nextStart, calendar.rrule(), calendar.timezone(), exclusions));
             String remainderId = massPersistenceService.save(remainder).getId();
             return updatedId == null ? Triple.of(remainderId, null, null) : Triple.of(updatedId, remainderId, null);
         }

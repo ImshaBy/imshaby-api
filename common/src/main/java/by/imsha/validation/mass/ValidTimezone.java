@@ -8,14 +8,11 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
+@Target({ElementType.FIELD, ElementType.ANNOTATION_TYPE})
 @Retention(RetentionPolicy.RUNTIME)
-@Target(ElementType.TYPE)
-@Constraint(validatedBy = DeprecatedMassStartWeekdayValidator.class)
-public @interface DeprecatedMassStartWeekdayValid {
-
-    String message();
-
+@Constraint(validatedBy = TimezoneValidator.class)
+public @interface ValidTimezone {
+    String message() default "Invalid timezone";
     Class<?>[] groups() default {};
-
     Class<? extends Payload>[] payload() default {};
 }

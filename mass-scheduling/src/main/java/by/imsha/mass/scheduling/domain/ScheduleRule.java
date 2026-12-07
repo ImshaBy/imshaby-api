@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.time.temporal.Temporal;
 import java.util.Comparator;
@@ -32,7 +31,7 @@ public final class ScheduleRule {
     }
 
     public static ScheduleRule parse(CalendarSchedule calendar) {
-        ZonedDateTime start = calendar.dtstart().atZone(ZoneOffset.UTC);
+        ZonedDateTime start = calendar.dtstart().atZone(calendar.timezone());
 
         var recurrence = new Recur<Temporal>(calendar.rrule(), false);
         Instant until = recurrence.getUntil() == null ? null : Instant.from(recurrence.getUntil());

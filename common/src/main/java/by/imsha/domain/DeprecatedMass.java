@@ -7,10 +7,8 @@ import by.imsha.utils.ServiceUtils;
 import by.imsha.validation.common.ComparableFieldsValid;
 import by.imsha.validation.mass.DeprecatedMassDaysValid;
 import by.imsha.validation.mass.DeprecatedMassGroupSequenceProvider;
-import by.imsha.validation.mass.DeprecatedMassStartWeekdayValid;
 import by.imsha.validation.mass.MassGroups.Periodic;
 import by.imsha.validation.mass.MassGroups.Single;
-import by.imsha.validation.mass.MassGroups.StartWeekday;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Null;
@@ -36,7 +34,6 @@ import static by.imsha.validation.common.ComparableFieldsValid.Condition.LESS_OR
 @ComparableFieldsValid(fields = {"startDate", "endDate"}, condition = LESS_OR_EQUALS,
         groups = Periodic.class, message = "MASS.001")
 @DeprecatedMassDaysValid(groups = Periodic.class, message = "MASS.002")
-@DeprecatedMassStartWeekdayValid(groups = StartWeekday.class, message = "MASS.013")
 public class DeprecatedMass {
     private String id;
     @NotEmpty(message = "MASS.003")
@@ -65,7 +62,6 @@ public class DeprecatedMass {
 
     @JsonDeserialize(using = LocalDateDeserializer.class)
     @JsonSerialize(using = LocalDateSerializer.class)
-    @NotNull(groups = Periodic.class, message = "MASS.014")
     private LocalDate startDate;
 
     @JsonDeserialize(using = LocalDateDeserializer.class)

@@ -1,6 +1,7 @@
 package by.imsha.domain.dto.mapper;
 
 import by.imsha.domain.DeprecatedMass;
+import by.imsha.exception.InvalidDateIntervalException;
 import by.imsha.infrastructure.persistence.mass.entity.Mass;
 import by.imsha.mass.scheduling.domain.CalendarSchedule;
 import by.imsha.mass.scheduling.domain.ScheduleRule;
@@ -13,12 +14,14 @@ import java.time.DayOfWeek;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.ZoneOffset;
+import java.time.ZoneId;
 import java.util.Arrays;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
 import static by.imsha.utils.ServiceUtils.BEL_ZONE_ID;
+import static java.time.temporal.TemporalAdjusters.nextOrSame;
 
 @Mapper(componentModel = "spring")
 public abstract class DeprecatedMassMapper {
@@ -36,28 +39,34 @@ public abstract class DeprecatedMassMapper {
 
     protected Mass.CalendarDescription toCalendar(DeprecatedMass mass) {
         if (!mass.isPeriodic()) {
-            var calendar = CalendarSchedule.once(Instant.ofEpochSecond(mass.getSingleStartTimestamp()));
-            return new Mass.CalendarDescription(calendar.dtstart(), calendar.rrule());
+            var calendar = CalendarSchedule.once(Instant.ofEpochSecond(mass.getSingleStartTimestamp()), BEL_ZONE_ID);
+            return new Mass.CalendarDescription(calendar.dtstart(), calendar.rrule(), calendar.timezone().getId());
         }
+        var lowerBound = mass.getStartDate();
+        var first = Arrays.stream(mass.getDays())
+                .mapToObj(day -> lowerBound.with(nextOrSame(DayOfWeek.of(day))))
+                .min(Comparator.naturalOrder())
+                .filter(date -> mass.getEndDate() == null || !date.isAfter(mass.getEndDate()))
+                .orElseThrow(() -> new InvalidDateIntervalException(
+                        "No mass occurrence in the requested date range", "startDate", "MASS.013"));
         var time = LocalTime.parse(mass.getTime());
-        var localStart = mass.getStartDate().atTime(time).atZone(BEL_ZONE_ID);
-        var utcStart = localStart.withZoneSameInstant(ZoneOffset.UTC);
-        long dayShift = utcStart.toLocalDate().toEpochDay() - localStart.toLocalDate().toEpochDay();
+        var localStart = first.atTime(time).atZone(BEL_ZONE_ID);
         String days = Arrays.stream(mass.getDays())
-                .mapToObj(day -> WEEKDAYS.get(DayOfWeek.of(day).plus(dayShift).getValue() - 1))
+                .mapToObj(day -> WEEKDAYS.get(day - 1))
                 .collect(Collectors.joining(","));
-        var calendar = new CalendarSchedule(utcStart.toInstant(), "FREQ=WEEKLY;BYDAY=" + days);
+        var calendar = new CalendarSchedule(localStart.toInstant(), "FREQ=WEEKLY;BYDAY=" + days, BEL_ZONE_ID);
         if (mass.getEndDate() != null) {
             var end = mass.getEndDate().atTime(time).atZone(BEL_ZONE_ID);
             calendar = calendar.withUntil(end.toInstant());
         }
-        return new Mass.CalendarDescription(calendar.dtstart(), calendar.rrule());
+        return new Mass.CalendarDescription(calendar.dtstart(), calendar.rrule(), calendar.timezone().getId());
     }
 
     @AfterMapping
     protected void readCalendar(Mass mass, @MappingTarget DeprecatedMass target) {
         var calendar = mass.getCalendar();
-        var rule = ScheduleRule.parse(new CalendarSchedule(calendar.dtstart(), calendar.rrule(), calendar.exdates()));
+        var rule = ScheduleRule.parse(new CalendarSchedule(
+                calendar.dtstart(), calendar.rrule(), ZoneId.of(calendar.timezone()), calendar.exdates()));
         if (rule.single()) {
             target.setSingleStartTimestamp(rule.start().toEpochSecond());
             return;

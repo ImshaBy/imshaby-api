@@ -39,7 +39,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
-import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import jakarta.servlet.http.Cookie;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -113,6 +112,7 @@ class MassControllerMockMvcIT {
     private void assertCalendar(String id, Instant dtstart, String rrule) {
         assertThat(storedMass(id).get("calendar", Document.class))
                 .containsEntry("dtstart", java.util.Date.from(dtstart))
+                .containsEntry("timezone", "Europe/Minsk")
                 .containsEntry("rrule", rrule);
     }
 
@@ -171,14 +171,58 @@ class MassControllerMockMvcIT {
     }
 
 
-    @Test void createRejectsStartDateOutsideSelectedWeekdays() throws Exception {
-        assertStartDateError(post(URL), URL, "POST");
-        assertThat(api.filtered(URL).size()).isZero();
+    @Test void createMovesExplicitLowerBoundToFirstSelectedWeekday() throws Exception {
+        JsonNode created = createFromFixture("createMovesExplicitLowerBoundToFirstSelectedWeekday");
+        String id = created.path("id").asText();
+        assertThat(created.path("startDate").asText()).isEqualTo("01/13/2025");
+        assertThat(created.path("endDate").asText()).isEqualTo("01/14/2025");
+        assertThat(created.path("days")).isEqualTo(json.readTree("[2,1]"));
+        assertCalendar(id, Instant.parse("2025-01-13T05:00:00Z"), "FREQ=WEEKLY;BYDAY=TU,MO;UNTIL=20250114T050000Z");
+        assertReadMatchesCreation(id, created);
     }
 
-    @Test void createRejectsPeriodicMassWithoutStartDate() throws Exception {
-        assertStartDateError(post(URL), URL, "POST");
+    @Test void createWithoutStartDateUsesMinskTodayInclusively() throws Exception {
+        when(dateTimeProvider.nowZoned()).thenReturn(Instant.parse("2023-07-15T23:15:00Z").atZone(ZoneId.of("UTC")));
+        JsonNode created = createFromFixture("createWithoutStartDateUsesMinskTodayInclusively");
+        String id = created.path("id").asText();
+        assertThat(created.path("startDate").asText()).isEqualTo("07/16/2023");
+        assertThat(created.path("time").asText()).isEqualTo("00:30");
+        assertCalendar(id, Instant.parse("2023-07-15T21:30:00Z"), "FREQ=WEEKLY;BYDAY=SU");
+        assertReadMatchesCreation(id, created);
+    }
+
+    @Test void createWithoutStartDateRejectsRangeWithoutOccurrences() throws Exception {
+        assertCreateRejected("createWithoutStartDateRejectsRangeWithoutOccurrences", "request.json", "days", "MASS.002");
+        assertCreateRejected("createWithoutStartDateRejectsRangeWithoutOccurrences", "expired-request.json", "startDate", "MASS.001");
+        assertCreateRejected("createWithoutStartDateRejectsRangeWithoutOccurrences", "some-days-outside-request.json", "days", "MASS.002");
+    }
+
+    @Test void createRejectsWeekdayZero() throws Exception {
+        assertCreateRejected("createRejectsWeekdayZero", "request.json", "days", "MASS.002");
+    }
+
+    private void assertCreateRejected(String scenario, String fixture, String field, String code) throws Exception {
+        MvcResult result = mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleFixture(scenario, fixture)))
+                .andExpect(status().isBadRequest()).andReturn();
+        JsonNode errors = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)).path("errors");
+        assertThat(errors.size()).isEqualTo(1);
+        assertThat(errors.get(0).path("field").asText()).isEqualTo(field);
+        assertThat(errors.get(0).path("code").asText()).isEqualTo(code);
         assertThat(masses.count()).isZero();
+    }
+
+    private JsonNode createFromFixture(String scenario) throws Exception {
+        MvcResult result = mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(scheduleFixture(scenario, "request.json")))
+                .andExpect(status().isCreated()).andReturn();
+        return json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private String scheduleFixture(String scenario, String file) throws Exception {
+        return new ClassPathResource("feature/mass/schedule/v1/" + scenario + "/" + file)
+                .getContentAsString(StandardCharsets.UTF_8);
     }
 
     @Test void createAcceptsStartDateOnAnySelectedWeekday() throws Exception {
@@ -193,13 +237,44 @@ class MassControllerMockMvcIT {
         assertThat(api.getEntity(URL, id)).isEqualTo(created);
     }
 
-    @MongoData("mass-mockmvc/replaceRejectsStartDateOutsideSelectedWeekdaysWithoutUpdating/mongo.json")
-    @Test void replaceRejectsStartDateOutsideSelectedWeekdaysWithoutUpdating() throws Exception {
+    @MongoData("feature/mass/schedule/v1/replaceWithoutStartDateRetainsMigratedSeriesLowerBound/mongo.json")
+    @Test void replaceWithoutStartDateRetainsMigratedSeriesLowerBound() throws Exception {
+        when(dateTimeProvider.nowZoned()).thenReturn(Instant.parse("2026-04-03T12:00:00Z").atZone(ZoneId.of("UTC")));
         String id = "000000000000000000000001";
-        JsonNode before = api.getEntity(URL, id);
-        assertStartDateError(put(URL + "/" + id), URL + "/" + id, "PUT");
-        assertThat(api.filtered(URL)).containsExactly(before);
-        assertThat(api.getEntity(URL, id)).isEqualTo(before);
+        var scenario = "replaceWithoutStartDateRetainsMigratedSeriesLowerBound";
+        assertThat(api.getEntity(URL, id).path("startDate").asText()).isEqualTo("01/06/2025");
+        mvc.perform(put(URL + "/" + id).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(scheduleFixture(scenario, "request.json")))
+                .andExpect(status().isOk());
+        var updated = api.getEntity(URL, id);
+        assertThat(updated.path("startDate").asText()).isEqualTo("01/08/2025");
+        assertThat(updated.path("endDate").asText()).isEqualTo("01/08/2025");
+        assertThat(updated.path("days")).isEqualTo(json.readTree("[3]"));
+        assertCalendar(id, Instant.parse("2025-01-08T06:00:00Z"), "FREQ=WEEKLY;BYDAY=WE;UNTIL=20250108T060000Z");
+    }
+
+    @MongoData("feature/mass/schedule/v1/replaceWithoutStartDateRetainsMigratedSeriesLowerBound/mongo.json")
+    @Test void replaceWithDisplayedStartDateMovesToNewWeekday() throws Exception {
+        String id = "000000000000000000000001";
+        var scenario = "replaceWithDisplayedStartDateMovesToNewWeekday";
+        var before = api.getEntity(URL, id);
+        assertThat(before.path("startDate").asText()).isEqualTo("01/06/2025");
+        mvc.perform(put(URL + "/" + id).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(scheduleFixture(scenario, "request.json")))
+                .andExpect(status().isOk());
+        assertThat(api.getEntity(URL, id).path("startDate").asText()).isEqualTo("01/10/2025");
+        assertCalendar(id, Instant.parse("2025-01-10T05:00:00Z"), "FREQ=WEEKLY;BYDAY=FR");
+    }
+
+    @MongoData("mass-mockmvc/storedSingleRuleUsesItsTimestampAcrossTheLocalDateBoundary/mongo.json")
+    @Test void replaceWithoutPreviousSeriesStartUsesMinskToday() throws Exception {
+        String id = "000000000000000000000001";
+        assertThat(api.getEntity(URL, id).path("startDate").isNull()).isTrue();
+        mvc.perform(put(URL + "/" + id).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleFixture("replaceWithoutPreviousSeriesStartUsesMinskToday", "request.json")))
+                .andExpect(status().isOk());
+        assertThat(api.getEntity(URL, id).path("startDate").asText()).isEqualTo("07/17/2023");
+        assertCalendar(id, Instant.parse("2023-07-17T05:00:00Z"), "FREQ=WEEKLY;BYDAY=MO");
     }
 
     @MongoData("mass-mockmvc/replaceAcceptsAlignedStartDate/mongo.json")
@@ -214,24 +289,26 @@ class MassControllerMockMvcIT {
         replaceOrRefreshWithAlignedStart(URL + "/refresh/" + id, id);
     }
 
-    @MongoData("mass-mockmvc/refreshRejectsExplicitStartDateWithoutUpdating/mongo.json")
-    @Test void refreshRejectsExplicitStartDateWithoutUpdating() throws Exception {
+    @MongoData("feature/mass/schedule/v1/replaceWithoutStartDateRetainsMigratedSeriesLowerBound/mongo.json")
+    @Test void refreshMovesExplicitLowerBoundToFirstSelectedWeekday() throws Exception {
         String id = "000000000000000000000001";
-        JsonNode before = api.getEntity(URL, id);
         String path = URL + "/refresh/" + id;
-        assertStartDateError(put(path), path, "PUT");
-        assertThat(api.filtered(URL)).containsExactly(before);
-        assertThat(api.getEntity(URL, id)).isEqualTo(before);
+        mvc.perform(put(path).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleFixture("refreshMovesExplicitLowerBoundToFirstSelectedWeekday", "request.json")))
+                .andExpect(status().isOk());
+        assertThat(api.getEntity(URL, id).path("startDate").asText()).isEqualTo("01/13/2025");
+        assertCalendar(id, Instant.parse("2025-01-13T05:00:00Z"), "FREQ=WEEKLY;BYDAY=MO");
     }
 
-    @MongoData("mass-mockmvc/refreshRejectsWeekdaysThatExcludeExistingStartDateWithoutUpdating/mongo.json")
-    @Test void refreshRejectsWeekdaysThatExcludeExistingStartDateWithoutUpdating() throws Exception {
+    @MongoData("feature/mass/schedule/v1/replaceWithoutStartDateRetainsMigratedSeriesLowerBound/mongo.json")
+    @Test void refreshMovesExistingLowerBoundToFirstNewWeekday() throws Exception {
         String id = "000000000000000000000001";
-        JsonNode before = api.getEntity(URL, id);
         String path = URL + "/refresh/" + id;
-        assertStartDateError(put(path), path, "PUT");
-        assertThat(api.filtered(URL)).containsExactly(before);
-        assertThat(api.getEntity(URL, id)).isEqualTo(before);
+        mvc.perform(put(path).header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)
+                        .content(scheduleFixture("refreshMovesExistingLowerBoundToFirstNewWeekday", "request.json")))
+                .andExpect(status().isOk());
+        assertThat(api.getEntity(URL, id).path("startDate").asText()).isEqualTo("01/08/2025");
+        assertCalendar(id, Instant.parse("2025-01-08T06:00:00Z"), "FREQ=WEEKLY;BYDAY=FR,WE");
     }
 
     private void replaceOrRefreshWithAlignedStart(String path, String id) throws Exception {
@@ -242,18 +319,6 @@ class MassControllerMockMvcIT {
         assertThat(updated.path("startDate").asText()).isEqualTo("01/08/2025");
         assertThat(updated.path("days")).isEqualTo(json.readTree("[1,3]"));
         assertThat(updated.path("time").asText()).isEqualTo("09:00");
-    }
-
-    private void assertStartDateError(MockHttpServletRequestBuilder request, String path, String method)
-            throws Exception {
-        MvcResult result = mvc.perform(request.header("X-Api-Key", KEY)
-                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
-                .andExpect(status().isBadRequest()).andReturn();
-        assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
-        JsonNode body = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
-        assertThat(body).isEqualTo(json.readTree(fixture("response.json")
-                .replace("${timestamp}", body.path("timestamp").asText())
-                .replace("${path}", path).replace("${method}", method)));
     }
 
     @Test void createBoundedWeeklyMassKeepsOriginalDatesAndDayOrder() throws Exception {
@@ -327,6 +392,20 @@ class MassControllerMockMvcIT {
         MvcResult result = mvc.perform(get(URL + "/week").param("parishId", parishId).param("date", date))
                 .andExpect(status().isOk()).andReturn();
         return json.readTree(result.getResponse().getContentAsString()).path("schedule");
+    }
+
+    @MongoData("feature/mass/schedule/v1/weekDisplaysZonedOccurrencesInMinsk/mongo.json")
+    @Test void weekDisplaysZonedOccurrencesInMinsk() throws Exception {
+        String parishId = "000000000000000000000001";
+        JsonNode march22 = weekForParish(parishId, "16-03-2026");
+        assertThat(march22.size()).isEqualTo(1);
+        assertThat(march22.get(0).path("date").asText()).isEqualTo("03/22/2026");
+        assertThat(march22.get(0).path("massHours").get(0).path("hour").asText()).isEqualTo("10:00");
+
+        JsonNode march29 = weekForParish(parishId, "23-03-2026");
+        assertThat(march29.size()).isEqualTo(1);
+        assertThat(march29.get(0).path("date").asText()).isEqualTo("03/29/2026");
+        assertThat(march29.get(0).path("massHours").get(0).path("hour").asText()).isEqualTo("09:00");
     }
 
     @Test void missingCityIsRejectedWithoutWrite() throws Exception {
@@ -685,9 +764,15 @@ class MassControllerMockMvcIT {
         assertThat(right.path("endDate").isNull()).isTrue();
         assertThat(left.path("days")).isEqualTo(json.readTree("[5,1]"));
         assertThat(right.path("days")).isEqualTo(json.readTree("[5,1]"));
-        assertWeekDates(parish, "06-01-2053", "01/06/2053");
+        var leftCalendar = masses.findById(id).orElseThrow().getCalendar();
+        var rightCalendar = masses.findById(rightId).orElseThrow().getCalendar();
+        assertThat(leftCalendar.timezone()).isEqualTo("Europe/Minsk");
+        assertThat(rightCalendar.timezone()).isEqualTo("Europe/Minsk");
+        assertThat(leftCalendar.exdates()).containsExactly(Instant.parse("2053-01-06T05:00:00Z"));
+        assertThat(rightCalendar.exdates()).containsExactly(Instant.parse("2053-01-20T05:00:00Z"));
+        assertWeekDates(parish, "06-01-2053");
         assertWeekDates(parish, "13-01-2053", "01/17/2053");
-        assertWeekDates(parish, "20-01-2053", "01/20/2053", "01/24/2053");
+        assertWeekDates(parish, "20-01-2053", "01/24/2053");
     }
 
     private void assertWeekDates(String parish, String date, String... expected) throws Exception {

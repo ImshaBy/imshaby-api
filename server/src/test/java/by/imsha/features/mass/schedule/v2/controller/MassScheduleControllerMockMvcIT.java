@@ -112,11 +112,13 @@ class MassScheduleControllerMockMvcIT {
         assertThat(stored(single.path("id").asText()).get("calendar", Document.class))
                 .containsEntry("dtstart", Date.from(Instant.parse("2026-09-08T04:15:00Z")))
                 .containsEntry("rrule", "FREQ=DAILY;UNTIL=20260908T041500Z")
+                .containsEntry("timezone", "+03:00")
                 .containsEntry("exdates", List.of());
         JsonNode weekly = create("roundTripsSingleAndBoundedWeeklySchedules", "weekly");
         assertThat(stored(weekly.path("id").asText()).get("calendar", Document.class))
                 .containsEntry("dtstart", Date.from(Instant.parse("2026-09-08T05:00:00Z")))
-                .containsEntry("rrule", "FREQ=WEEKLY;BYDAY=TH,TU;UNTIL=20260910T050000Z");
+                .containsEntry("rrule", "FREQ=WEEKLY;BYDAY=TH,TU;UNTIL=20260910T050000Z")
+                .containsEntry("timezone", "UTC");
     }
 
     @MongoData("feature/mass/schedule/v2/mongo-parish.json")
@@ -174,6 +176,48 @@ class MassScheduleControllerMockMvcIT {
                     .andExpect(status().isBadRequest());
         }
         assertThat(masses.count()).isZero();
+    }
+
+    @MongoData("feature/mass/schedule/v2/mongo-parish.json")
+    @Test
+    void rejectsMissingAndInvalidTimezones() throws Exception {
+        String request = fixture("cancelsOnlyAnOccurrenceThenCancelsTheSeries", "monthly-request");
+        mvc.perform(post(URL).header("X-Api-Key", API_KEY).contentType(MediaType.APPLICATION_JSON)
+                        .content(request.replace("\"timezone\":\"UTC\",", "")))
+                .andExpect(status().isBadRequest());
+        for (String invalidTimezone : List.of("Europe/Invalid", "+25:00", "")) {
+            var result = mvc.perform(post(URL).header("X-Api-Key", API_KEY)
+                            .contentType(MediaType.APPLICATION_JSON).content(request.replace("UTC", invalidTimezone)))
+                    .andExpect(status().isBadRequest()).andReturn();
+            var error = body(result).path("errors").get(0);
+            assertThat(error.path("field").asText()).isEqualTo("calendar.timezone");
+            assertThat(error.path("code").asText()).isEqualTo("MASS.017");
+        }
+        assertThat(masses.count()).isZero();
+    }
+
+    @MongoData("feature/mass/schedule/v2/mongo-parish.json")
+    @Test
+    void usesSeasonalOccurrenceInstantsForCancellationAndConflicts() throws Exception {
+        String id = create("usesSeasonalOccurrenceInstantsForCancellationAndConflicts", "berlin")
+                .path("id").asText();
+        assertThat(stored(id).get("calendar", Document.class)).containsEntry("timezone", "Europe/Berlin");
+
+        String summer = "2026-03-29T06:00:00Z";
+        String once = "FREQ=DAILY;UNTIL=20260329T060000Z";
+        assertConflict(summer, once, id);
+        mvc.perform(postSchedule("2026-03-29T07:00:00Z", "FREQ=DAILY;UNTIL=20260329T070000Z"))
+                .andExpect(status().isCreated());
+
+        mvc.perform(delete(URL + "/{id}/occurrences/{start}", id, "2026-03-29T07:00:00Z")
+                        .header("X-Api-Key", API_KEY)).andExpect(status().isNotFound());
+        mvc.perform(delete(URL + "/{id}/occurrences/{start}", id, summer)
+                        .header("X-Api-Key", API_KEY)).andExpect(status().isNoContent());
+        assertThat(stored(id).get("calendar", Document.class))
+                .containsEntry("exdates", List.of(Date.from(Instant.parse(summer))));
+        assertThat(read(id).path("exdates").get(0).asText()).isEqualTo(summer);
+        mvc.perform(postSchedule(summer, once)).andExpect(status().isCreated());
+        assertConflict("2026-10-25T07:00:00Z", "FREQ=DAILY;UNTIL=20261025T070000Z", id);
     }
 
     @MongoData("feature/mass/schedule/v2/mongo-parish.json")
