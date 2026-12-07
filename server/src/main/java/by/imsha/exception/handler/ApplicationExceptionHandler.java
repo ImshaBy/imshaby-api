@@ -1,5 +1,6 @@
 package by.imsha.exception.handler;
 
+import by.imsha.domain.dto.mapper.DeprecatedMassMapper;
 import by.imsha.exception.InvalidDateIntervalException;
 import by.imsha.exception.InvalidFilterException;
 import by.imsha.exception.ResourceNotFoundException;
@@ -7,6 +8,8 @@ import by.imsha.exception.model.ErrorResponse;
 import by.imsha.exception.model.RequestInfo;
 import by.imsha.features.auth.confirmation.AuthException;
 import by.imsha.features.auth.passwordless.PasswordlessApiException;
+import by.imsha.infrastructure.persistence.mass.entity.Mass;
+import by.imsha.rest.MassController;
 import by.imsha.utils.DateTimeProvider;
 import by.imsha.validation.ConstraintViolationPayloadBase64Coder;
 import jakarta.servlet.http.HttpServletRequest;
@@ -30,12 +33,17 @@ import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.context.request.ServletWebRequest;
 import org.springframework.web.context.request.WebRequest;
+import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.NoSuchElementException;
 import java.util.Set;
 
 import static by.imsha.utils.Constants.CONSTRAINT_VIOLATION_SEPARATOR;
@@ -60,6 +68,8 @@ public class ApplicationExceptionHandler extends ResponseEntityExceptionHandler 
     private final DateTimeProvider dateTimeProvider;
     private final ConstraintViolationPayloadBase64Coder constraintViolationPayloadBase64Coder;
     private final MessageSource messageSource;
+    private final ObjectMapper objectMapper;
+    private final DeprecatedMassMapper deprecatedMassMapper;
 
     /**
      * Обрабатываем все ошибки, которые не были обработаны остальными обработчиками
@@ -83,13 +93,14 @@ public class ApplicationExceptionHandler extends ResponseEntityExceptionHandler 
      */
     @ExceptionHandler(ConstraintViolationException.class)
     protected ResponseEntity<Object> handleConstraintViolationException(final ConstraintViolationException exception,
-                                                                        final WebRequest webRequest) {
+                                                                        final WebRequest webRequest,
+                                                                        final @Nullable HandlerMethod handlerMethod) {
 
         final List<ErrorResponse.FieldError> errors = new ArrayList<>();
 
         final Set<ConstraintViolation<?>> constraintViolations = exception.getConstraintViolations();
         if (!CollectionUtils.isEmpty(constraintViolations)) {
-            constraintViolations.forEach(constraintViolation -> errors.add(convertToResponseError(constraintViolation)));
+            constraintViolations.forEach(violation -> errors.add(convertToResponseError(violation, handlerMethod)));
         }
 
         return handleExceptionInternal(exception, new FieldErrorsWrapper(errors), new HttpHeaders(),
@@ -310,7 +321,8 @@ public class ApplicationExceptionHandler extends ResponseEntityExceptionHandler 
     }
 
 
-    private ErrorResponse.FieldError convertToResponseError(ConstraintViolation<?> constraintViolation) {
+    private ErrorResponse.FieldError convertToResponseError(ConstraintViolation<?> constraintViolation,
+                                                             @Nullable HandlerMethod handlerMethod) {
         final String fieldName = determineField(constraintViolation);
         final String message = constraintViolation.getMessage();
         if (message == null) {
@@ -332,6 +344,10 @@ public class ApplicationExceptionHandler extends ResponseEntityExceptionHandler 
         }
 
         final String code = messageParts[0];
+        if ("MASS.011".equals(code) && payload instanceof ObjectNode massPayload
+                && handlerMethod != null && MassController.class.isAssignableFrom(handlerMethod.getBeanType())) {
+            convertDuplicateMassToV1(massPayload);
+        }
 
         return ErrorResponse.FieldError.builder()
                 .field(fieldName)
@@ -339,6 +355,26 @@ public class ApplicationExceptionHandler extends ResponseEntityExceptionHandler 
                 .payload(payload)
                 .message(getMessage(fieldName, code))
                 .build();
+    }
+
+    private void convertDuplicateMassToV1(ObjectNode payload) {
+        if (!(payload.get("duplicateMass") instanceof ObjectNode duplicateMass)) {
+            return;
+        }
+
+        try {
+            ObjectNode massProperties = duplicateMass.deepCopy();
+            // This timestamp already has the HTTP format used by both Mass representations.
+            var lastModifiedDate = massProperties.remove("lastModifiedDate");
+            Mass mass = objectMapper.treeToValue(massProperties, Mass.class);
+            ObjectNode legacyMass = objectMapper.valueToTree(deprecatedMassMapper.toDeprecatedMass(mass));
+            if (lastModifiedDate != null) {
+                legacyMass.set("lastModifiedDate", lastModifiedDate);
+            }
+            payload.set("duplicateMass", legacyMass);
+        } catch (JacksonException | IllegalArgumentException | NoSuchElementException exception) {
+            log.warn("Cannot represent conflicting mass in v1", exception);
+        }
     }
 
 
