@@ -269,7 +269,29 @@ class MassScheduleControllerMockMvcIT {
         }
     }
 
-    private void assertConflict(String start, String rule, String conflictingId) throws Exception {
+    @MongoData("feature/mass/schedule/v2/mongo-parish.json")
+    @Test
+    void duplicateSingleAndWeeklyMassesKeepTheirCalendarPayload() throws Exception {
+        String singleStart = "2026-09-11T06:15:00Z";
+        String singleRule = "FREQ=DAILY;UNTIL=20260911T061500Z";
+        assertDuplicateCalendar(singleStart, singleRule);
+        assertDuplicateCalendar("2026-09-12T06:15:00Z", "FREQ=WEEKLY;BYDAY=SA");
+        assertThat(masses.count()).isEqualTo(2);
+    }
+
+    private void assertDuplicateCalendar(String start, String rule) throws Exception {
+        String id = body(mvc.perform(postSchedule(start, rule))
+                .andExpect(status().isCreated()).andReturn()).path("id").asText();
+        JsonNode duplicate = assertConflict(start, rule, id);
+        JsonNode calendar = duplicate.path("calendar");
+        assertThat(json.treeToValue(calendar.path("dtstart"), Instant.class)).isEqualTo(Instant.parse(start));
+        assertThat(calendar.path("rrule").asText()).isEqualTo(rule);
+        assertThat(calendar.path("timezone").asText()).isNotBlank();
+        assertThat(duplicate.has("singleStartTimestamp")).isFalse();
+        assertThat(duplicate.has("days")).isFalse();
+    }
+
+    private JsonNode assertConflict(String start, String rule, String conflictingId) throws Exception {
         JsonNode response = body(mvc.perform(postSchedule(start, rule))
                 .andExpect(status().isBadRequest()).andReturn());
         var error = response.path("errors").get(0);
@@ -277,6 +299,7 @@ class MassScheduleControllerMockMvcIT {
         var duplicate = error.path("payload").path("duplicateMass");
         assertThat(duplicate.path("id").asText()).isEqualTo(conflictingId);
         assertThat(duplicate.path("calendar").isObject()).isTrue();
+        return duplicate;
     }
 
     private MockHttpServletRequestBuilder postSchedule(

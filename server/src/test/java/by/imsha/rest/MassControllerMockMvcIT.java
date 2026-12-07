@@ -862,11 +862,58 @@ class MassControllerMockMvcIT {
     @MongoData("mass-mockmvc/duplicatePeriodicMassIsRejected/mongo.json")
     @Test void duplicatePeriodicMassIsRejected() throws Exception {
         String existing = "000000000000000000000001";
-        mvc.perform(post(URL).header("X-Api-Key", KEY)
-                        .contentType(MediaType.APPLICATION_JSON).content(fixture("request.json")))
-                .andExpect(status().isBadRequest());
-        assertThat(api.filtered(V1TestApi.MASSES).size()).isEqualTo(1);
-        api.getEntity(V1TestApi.MASSES, existing);
+        String request = fixture("request.json");
+        JsonNode expected = api.getEntity(V1TestApi.MASSES, existing);
+        checkedModified(expected);
+        assertThat(expected.path("time").asText()).isEqualTo("08:00");
+        assertThat(expected.path("days")).isEqualTo(json.readTree("[5,1]"));
+        assertThat(expected.path("startDate").asText()).isEqualTo("01/06/2025");
+        assertThat(expected.path("endDate").asText()).isEqualTo("02/28/2025");
+        assertThat(expected.path("notes").asText()).isEqualTo("Existing schedule");
+        assertDuplicateMass(mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isBadRequest()).andReturn(), expected);
+        assertThat(masses.count()).isEqualTo(1);
+
+        JsonNode editable = json.readTree(mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(request.replace("08:00", "09:00")))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        String editableId = editable.path("id").asText();
+        assertDuplicateMass(mvc.perform(put(URL + "/{id}", editableId).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isBadRequest()).andReturn(), expected);
+        assertDuplicateMass(mvc.perform(put(URL + "/refresh/{id}", editableId).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(fixture("refresh-request.json")))
+                .andExpect(status().isBadRequest()).andReturn(), expected);
+        assertReadMatchesCreation(editableId, editable);
+        assertThat(masses.count()).isEqualTo(2);
+    }
+
+    @Test void duplicateSingleMassIsRejected() throws Exception {
+        String request = new ClassPathResource(
+                "feature/mass/schedule/v1/duplicateSingleMassIsRejected/request.json")
+                .getContentAsString(StandardCharsets.UTF_8);
+        JsonNode created = json.readTree(mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString());
+        assertThat(created.path("singleStartTimestamp").asLong()).isEqualTo(1700000000L);
+        checkedModified(created);
+        assertDuplicateMass(mvc.perform(post(URL).header("X-Api-Key", KEY)
+                        .contentType(MediaType.APPLICATION_JSON).content(request))
+                .andExpect(status().isBadRequest()).andReturn(), created);
+        assertThat(masses.count()).isEqualTo(1);
+    }
+
+    private void assertDuplicateMass(MvcResult result, JsonNode expected) throws Exception {
+        assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
+        JsonNode response = json.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+        var errors = response.path("errors");
+        assertThat(errors.size()).isEqualTo(1);
+        var error = errors.get(0);
+        assertThat(error.path("code").asText()).isEqualTo("MASS.011");
+        assertThat(error.path("field").asText()).isEqualTo("time");
+        assertThat(error.path("message").asText()).isEqualTo("not unique mass (see payload for details)");
+        assertThat(error.path("payload").path("duplicateMass")).isEqualTo(expected);
     }
 
     @Test void invalidWeekdayIsRejected() throws Exception {

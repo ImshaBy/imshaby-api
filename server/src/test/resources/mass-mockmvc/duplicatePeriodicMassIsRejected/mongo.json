@@ -11,6 +11,9 @@
         "$numberLong": "3600"
       },
       "localizedInfo": {},
+      "notes": "Existing schedule",
+      "online": true,
+      "rorate": false,
       "deleted": false,
       "lastModifiedDate": {
         "$date": "2023-07-16T16:43:01Z"
@@ -20,7 +23,7 @@
         "dtstart": {
           "$date": "2025-01-06T05:00:00.000Z"
         },
-        "rrule": "FREQ=WEEKLY;BYDAY=MO",
+        "rrule": "FREQ=WEEKLY;BYDAY=FR,MO;UNTIL=20250228T050000Z",
         "exdates": []
       }
     }
