@@ -45,7 +45,7 @@ dependencies {
     annotationProcessor libs.lombok
     annotationProcessor libs.lombok.mapstruct.binding
 
-    testImplementation 'com.tngtech.archunit:archunit:1.5.1'
+    testImplementation libs.archunit
     testImplementation libs.spring.security.test
     testImplementation(testFixtures(project(':common')))
     testImplementation libs.spring.boot.starter.test
