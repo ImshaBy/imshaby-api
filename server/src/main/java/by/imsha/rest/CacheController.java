@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import static by.imsha.configuration.security.filter.ApiKeyAuthenticationFilter.INTERNAL_API_KEY_AUTHORITY;
+
 @RestController
 @RequestMapping(value = "/api/cache")
 @Slf4j
@@ -17,7 +19,7 @@ public class CacheController {
     @Autowired
     private CacheService cacheService;
 
-    @Secured("ROLE_INTERNAL")
+    @Secured(INTERNAL_API_KEY_AUTHORITY)
     @PostMapping("/clear")
     public ResponseEntity<Void> createMass() {
         cacheService.clearAllCache();

@@ -12,6 +12,8 @@ import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.context.request.NativeWebRequest;
 
+import static by.imsha.configuration.security.filter.ApiKeyAuthenticationFilter.INTERNAL_API_KEY_AUTHORITY;
+
 /**
  * Контроллер для процесса аутентификации
  */
@@ -29,7 +31,8 @@ public class AuthController extends AuthApiController {
         this.authApiMapper = authApiMapper;
     }
 
-    @Secured("ROLE_INTERNAL")
+    @Deprecated
+    @Secured(INTERNAL_API_KEY_AUTHORITY)
     @Override
     public ResponseEntity<Void> sendVerificationCodeToEmail(SendVerificationCodeToEmailRequest sendVerificationCodeToEmailRequest) {
 
@@ -40,7 +43,8 @@ public class AuthController extends AuthApiController {
         return ResponseEntity.ok(null);
     }
 
-    @Secured("ROLE_INTERNAL")
+    @Deprecated
+    @Secured(INTERNAL_API_KEY_AUTHORITY)
     @Override
     public ResponseEntity<CodeVerificationResponse> verifyCode(VerifyCodeRequest verifyCodeRequest) {
 

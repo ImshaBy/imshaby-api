@@ -15,6 +15,8 @@ import org.springframework.security.access.annotation.Secured;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.context.request.NativeWebRequest;
 
+import static by.imsha.configuration.security.filter.ApiKeyAuthenticationFilter.INTERNAL_API_KEY_AUTHORITY;
+
 /**
  * Контроллер-адаптер, для использования Passwordless API
  */
@@ -43,7 +45,7 @@ public class PasswordlessApiAdapterController extends PasswordlessAdapterApiCont
         return ResponseEntity.ok(null);
     }
 
-    @Secured("ROLE_INTERNAL")
+    @Secured(INTERNAL_API_KEY_AUTHORITY)
     @Override
     public ResponseEntity<GeneratePasswordlessLoginCodeResponse> generatePasswordlessLoginCode(GeneratePasswordlessLoginCodeRequest generatePasswordlessLoginCodeRequest) {
 

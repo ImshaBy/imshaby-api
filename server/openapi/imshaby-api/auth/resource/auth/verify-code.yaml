@@ -5,6 +5,8 @@ info:
 paths:
   /api/auth/verify-code:
     post:
+      deprecated: true
+      description: "Аналога в v2 нет: использование в приложениях не найдено."
       tags:
         - Auth
       operationId: verifyCode
