@@ -1,7 +1,7 @@
 package by.imsha.configuration.security;
 
-import by.imsha.properties.ImshaProperties;
 import by.imsha.configuration.security.filter.ApiKeyAuthenticationFilter;
+import by.imsha.properties.ImshaProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.annotation.Bean;
@@ -9,16 +9,16 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
-import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
-import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
+import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.util.CollectionUtils;
@@ -36,6 +36,7 @@ import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
 @RequiredArgsConstructor
 @Slf4j
 public class SecurityConfig {
@@ -45,11 +46,11 @@ public class SecurityConfig {
     private static final String LOCAL_FUSIONAUTH_PROFILE = "local-fusionauth";
 
     /**
-     * Включаем работу с аннотациями для профилей с реальной авторизацией
+     * Сохраняем профильное поведение существующих методов с @Secured.
      */
     @Configuration
     @Profile(value = {PRODUCTION_PROFILE, QA_PROFILE, LOCAL_FUSIONAUTH_PROFILE})
-    @EnableMethodSecurity(prePostEnabled = true, securedEnabled = true)
+    @EnableMethodSecurity(prePostEnabled = false, securedEnabled = true)
     public static class SecurityAnnotationsEnableConfiguration {
     }
 

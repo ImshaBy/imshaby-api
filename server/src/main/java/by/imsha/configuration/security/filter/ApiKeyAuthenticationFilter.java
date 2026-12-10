@@ -26,6 +26,8 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class ApiKeyAuthenticationFilter extends GenericFilterBean {
 
+    public static final String INTERNAL_API_KEY_AUTHORITY = "INTERNAL_API_KEY";
+
     private static final String API_KEY_HEADER_NAME = "X-Api-Key";
 
     /**
@@ -47,7 +49,7 @@ public class ApiKeyAuthenticationFilter extends GenericFilterBean {
             //Пытаемся получить аутентификацию по internal API-key
             Optional<ApiKeyAuthentication> apiKeyAuthentication = header
                     .filter(internalApiKeys::contains)
-                    .map(apiKey -> new ApiKeyAuthentication(apiKey, AuthorityUtils.createAuthorityList("ROLE_INTERNAL")));
+                    .map(apiKey -> new ApiKeyAuthentication(apiKey, AuthorityUtils.createAuthorityList(INTERNAL_API_KEY_AUTHORITY)));
 
             //Пытаемся получить аутентификацию по API-key, если не был использован internal API-key
             if (!apiKeyAuthentication.isPresent()) {
