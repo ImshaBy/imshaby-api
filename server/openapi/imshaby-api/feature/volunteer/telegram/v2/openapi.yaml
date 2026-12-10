@@ -1,0 +1,44 @@
+openapi: 3.0.3
+info:
+  title: Volunteer Telegram Connections API
+  version: 2.0.0
+security:
+  - Bearer: []
+paths:
+  /api/v2/volunteers/telegram-connections:
+    get:
+      operationId: getTelegramConnections
+      description: Requires an administrator bearer token. The result is cached for five minutes.
+      tags: [TelegramConnections]
+      responses:
+        "200":
+          description: The sorted list of connected email addresses, which may be empty.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TelegramConnectionsResponse"
+        "401":
+          description: Authentication required.
+        "403":
+          description: Administrator access required.
+        "500":
+          description: Internal server error.
+          content:
+            application/json:
+              schema:
+                $ref: "../../../common/errors.yaml#/components/schemas/ErrorResponse"
+components:
+  securitySchemes:
+    Bearer:
+      type: http
+      scheme: bearer
+  schemas:
+    TelegramConnectionsResponse:
+      type: object
+      required: [emails]
+      properties:
+        emails:
+          type: array
+          description: Unique, trimmed, lowercased email addresses from bot registrations marked as verified.
+          items:
+            type: string
