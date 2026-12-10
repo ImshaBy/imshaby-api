@@ -1,0 +1,26 @@
+openapi: 3.0.3
+info:
+  title: Cache management API v2
+  version: '2'
+paths:
+  /api/v2/cache/clear:
+    post:
+      tags: [CacheManagement]
+      operationId: clearCache
+      summary: Clear all application caches
+      description: Requires an internal API key.
+      security:
+        - InternalApiKey: []
+      responses:
+        '200':
+          description: All caches cleared
+        '401':
+          description: Authentication required
+        '500':
+          description: Cache clearing failed or the caller lacks an internal API key
+components:
+  securitySchemes:
+    InternalApiKey:
+      type: apiKey
+      in: header
+      name: X-Api-Key

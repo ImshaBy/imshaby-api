@@ -38,7 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles({"test", "qa"})
 @Execution(ExecutionMode.SAME_THREAD)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class CacheControllerMockMvcIT {
+public class CacheControllerMockMvcIT {
     @Container
     static final GenericContainer<?> MONGO = new GenericContainer<>("mongo:7.0").withExposedPorts(27017);
     static final WireMockServer IDENTITY = new WireMockServer(WireMockConfiguration.options().dynamicPort());
@@ -54,6 +54,9 @@ class CacheControllerMockMvcIT {
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
+        if (!IDENTITY.isRunning()) {
+            IDENTITY.start();
+        }
         registry.add("spring.mongodb.uri", () -> "mongodb://" + MONGO.getHost() + ":" + MONGO.getMappedPort(27017) + "/imshaby_cache_mockmvc");
         registry.add("fusionauth.url", IDENTITY::baseUrl);
         registry.add("fusionauthPublic.url", IDENTITY::baseUrl);
@@ -72,11 +75,15 @@ class CacheControllerMockMvcIT {
         verification = new VerificationCodeTestApi(mvc, objectMapper, IDENTITY);
     }
 
+    protected String clearPath() {
+        return "/api/cache/clear";
+    }
+
     @Test
     void internalKeyClearsCache() throws Exception {
         String code = verification.requestCode(EMAIL);
         assertThat(verification.isValid(EMAIL, code)).isTrue();
-        mvc.perform(post("/api/cache/clear").header("X-Api-Key", "TEST_INTERNAL_API_KEY"))
+        mvc.perform(post(clearPath()).header("X-Api-Key", "TEST_INTERNAL_API_KEY"))
                 .andExpect(status().isOk())
                 .andDo(result -> {
                     assertThat(result.getResponse().getContentAsString()).isEmpty();
@@ -89,12 +96,13 @@ class CacheControllerMockMvcIT {
     void ordinaryKeyCannotClearCache() throws Exception {
         String code = verification.requestCode(EMAIL);
         assertThat(verification.isValid(EMAIL, code)).isTrue();
-        mvc.perform(post("/api/cache/clear").header("X-Api-Key", "TEST_API_KEY"))
+        mvc.perform(post(clearPath()).header("X-Api-Key", "TEST_API_KEY"))
                 .andExpect(status().isInternalServerError())
                 .andDo(result -> {
                     assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
                     String expected = new ClassPathResource("cache-mockmvc/ordinaryKeyCannotClearCache/response.json")
-                            .getContentAsString(StandardCharsets.UTF_8);
+                            .getContentAsString(StandardCharsets.UTF_8)
+                            .replace("/api/cache/clear", clearPath());
                     assertThat(objectMapper.readTree(result.getResponse().getContentAsString(StandardCharsets.UTF_8)))
                             .isEqualTo(objectMapper.readTree(expected));
                 });
@@ -105,7 +113,7 @@ class CacheControllerMockMvcIT {
     void anonymousCannotClearCache() throws Exception {
         String code = verification.requestCode(EMAIL);
         assertThat(verification.isValid(EMAIL, code)).isTrue();
-        mvc.perform(post("/api/cache/clear"))
+        mvc.perform(post(clearPath()))
                 .andExpect(status().isUnauthorized())
                 .andDo(result -> assertThat(result.getResponse().getHeader("WWW-Authenticate")).isEqualTo("Bearer"));
         assertThat(verification.isValid(EMAIL, code)).isTrue();
