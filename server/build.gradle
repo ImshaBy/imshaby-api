@@ -168,7 +168,8 @@ def managementContracts = [
         [feature: 'parish/management', name: 'parish_management'],
         [feature: 'parish/relevance', name: 'parish_relevance'],
         [feature: 'cors/management', name: 'cors_management'],
-        [feature: 'cache/management', name: 'cache_management']
+        [feature: 'cache/management', name: 'cache_management'],
+        [feature: 'volunteer/telegram', name: 'volunteer_telegram']
 ]
 
 def managementGenerators = managementContracts.collect { contract ->
