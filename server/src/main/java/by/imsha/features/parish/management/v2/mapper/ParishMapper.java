@@ -45,8 +45,6 @@ public interface ParishMapper {
 
     Map<String, LocalizedBaseInfo> toStoredLocalizedInfo(Map<String, Map<String, Object>> source);
 
-    ParishStateInfo toState(by.imsha.domain.dto.ParishStateInfo source);
-
     UpdateEntityInfo toUpdate(by.imsha.domain.dto.UpdateEntityInfo source);
 
     @Mapping(target = "relatedEntities", ignore = true)

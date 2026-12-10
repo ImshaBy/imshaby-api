@@ -44,11 +44,6 @@ public class ParishController extends ParishManagementApiController {
     }
 
     @Override
-    public ResponseEntity<ParishStateInfo> getParishState(String id) {
-        return ResponseEntity.ok(service.getParishState(id));
-    }
-
-    @Override
     public ResponseEntity<UpdateEntityInfo> updateParishState(String id, ParishStateInfo input) {
         return ResponseEntity.ok(service.updateParishState(id, input));
     }
@@ -61,11 +56,6 @@ public class ParishController extends ParishManagementApiController {
     @Override
     public ResponseEntity<CascadeResult> removeParish(String id, Boolean cascade) {
         return ResponseEntity.ok(service.removeParish(id, cascade));
-    }
-
-    @Override
-    public ResponseEntity<Parish> retrieveParishByUser(String id) {
-        return ResponseEntity.ok(service.retrieveParishByUser(id));
     }
 
     @Override
