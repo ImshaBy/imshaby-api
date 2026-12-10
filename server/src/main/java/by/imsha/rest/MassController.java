@@ -14,6 +14,9 @@ import by.imsha.service.DeprecatedMassService;
 import by.imsha.domain.parish.service.ParishDomainService;
 import by.imsha.utils.DateTimeProvider;
 import by.imsha.utils.UserLocaleHolder;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import jakarta.validation.Valid;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
@@ -83,6 +86,8 @@ public class MassController {
     }
 
 
+    @Deprecated
+    @Operation(deprecated = true, description = "Аналога в v2 нет: использование в приложениях не найдено.")
     @PutMapping("/refresh/{massId}")
     public ResponseEntity<UpdateEntityInfo> refreshMass(@PathVariable("massId") final String id, @RequestBody(required = false) UpdateMassInfo massInfo) {
         final DeprecatedMass updatedMass = deprecatedMassService.refreshMass(id, massInfo);
@@ -144,6 +149,8 @@ public class MassController {
         return ResponseEntity.ok(updateEntityInfos);
     }
 
+    @Deprecated
+    @Operation(deprecated = true, description = "Аналога в v2 нет: использование в приложениях не найдено.")
     @DeleteMapping(params = "parishId")
     public ResponseEntity<UpdateEntitiesInfo> removeMasses(@RequestParam(value = "parishId") String parishId) {
         if (!this.parishService.getParish(parishId).isPresent()) {
@@ -219,6 +226,8 @@ public class MassController {
      * @param paramsApiKey ключ парафии из параметра запроса (отличает этот эндпоинт от
      *                     {@link MassController#weekMasses(String, LocalDate, String, boolean, boolean, String, boolean)} )
      */
+    @Deprecated
+    @Operation(hidden = true)
     @GetMapping(value = "/parish-week", params = "apiKey")
     public ResponseEntity<List<MassDay>> scheduleByParishKeyFromParams(@RequestParam(value = "apiKey") final String paramsApiKey) {
         return privateParishScheduleByApiKey(paramsApiKey);
@@ -230,6 +239,9 @@ public class MassController {
      * @param apiKey ключ парафии из заголовка запроса (отличает этот эндпоинт от
      *               {@link MassController#weekMasses(String, LocalDate, String, boolean, boolean, String, boolean)} )
      */
+    @Operation(description = "Возвращает расписание парафии по ключу из заголовка parish-week-api-key.",
+            parameters = @Parameter(name = "apiKey", in = ParameterIn.QUERY, deprecated = true,
+                    description = "Использование query-параметра apiKey в приложениях не найдено, поэтому поддержка этого параметра в v2 не предусмотрена."))
     @GetMapping(value = "/parish-week", headers = "parish-week-api-key")
     public ResponseEntity<List<MassDay>> scheduleByParishKeyFromHeaders(@RequestHeader(value = "parish-week-api-key") final String apiKey) {
         return privateParishScheduleByApiKey(apiKey);
