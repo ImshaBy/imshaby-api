@@ -35,10 +35,6 @@ public class ParishService {
         return mapper.toUpdate(scenario.updateParish(id, mapper.toInput(input)));
     }
 
-    public ParishStateInfo getParishState(String id) {
-        return mapper.toState(scenario.getParishState(id));
-    }
-
     public UpdateEntityInfo updateParishState(String id, ParishStateInfo input) {
         return mapper.toUpdate(scenario.updateParishState(id, mapper.toInput(input)));
     }
@@ -49,10 +45,6 @@ public class ParishService {
 
     public CascadeResult removeParish(String id, Boolean cascade) {
         return mapper.toCascadeResult(scenario.removeParish(id, cascade));
-    }
-
-    public Parish retrieveParishByUser(String id) {
-        return mapper.toParish(scenario.retrieveParishByUser(id));
     }
 
     public List<Parish> filterParishes(String filter, Integer offset, Integer limit, String sort) {

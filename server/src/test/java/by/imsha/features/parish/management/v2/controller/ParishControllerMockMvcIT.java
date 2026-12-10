@@ -33,7 +33,6 @@ class ParishControllerMockMvcIT extends by.imsha.rest.ParishControllerMockMvcIT 
         assertGuarded(mvc, DELETE, baseUrl() + "/missing");
         assertGuarded(mvc, PUT, baseUrl() + "/missing/lang/be");
         assertGuarded(mvc, PUT, baseUrl() + "/missing/state");
-        assertGuarded(mvc, GET, baseUrl() + "/user/missing");
     }
 
     @Test
@@ -58,8 +57,12 @@ class ParishControllerMockMvcIT extends by.imsha.rest.ParishControllerMockMvcIT 
     }
 
     @Test
-    void parishStateCanBeReadAnonymously() throws Exception {
-        mvc.perform(get(baseUrl() + "/missing/state")).andExpect(status().isNotFound());
+    void removedReadOperationsAreAbsentFromOpenApi() throws Exception {
+        mvc.perform(get("/v3/api-docs"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paths['/api/v2/parishes/{parishId}/state'].get").doesNotHaveJsonPath())
+                .andExpect(jsonPath("$.paths['/api/v2/parishes/{parishId}/state'].put").exists())
+                .andExpect(jsonPath("$.paths['/api/v2/parishes/user/{userId}']").doesNotHaveJsonPath());
     }
 
     private String fixture(String name) throws IOException {

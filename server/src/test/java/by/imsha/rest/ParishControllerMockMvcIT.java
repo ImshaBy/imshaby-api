@@ -135,18 +135,18 @@ public class ParishControllerMockMvcIT {
     @MongoData("parish-mockmvc/getByUserFindsParish/mongo.json")
     @Test void getByUserFindsParish() throws Exception {
         String parish = "000000000000000000000001";
-        MvcResult result = mvc.perform(get(baseUrl() + "/user/user-1").header("X-Api-Key", KEY))
+        MvcResult result = mvc.perform(get(V1TestApi.PARISHES + "/user/user-1").header("X-Api-Key", KEY))
                 .andExpect(status().isOk()).andReturn();
         assertThat(json.readTree(result.getResponse().getContentAsString()).path("id").asText())
                 .isEqualTo(parish);
-        mvc.perform(get(baseUrl() + "/user/missing").header("X-Api-Key", KEY))
+        mvc.perform(get(V1TestApi.PARISHES + "/user/missing").header("X-Api-Key", KEY))
                 .andExpect(status().isNotFound());
     }
 
     @MongoData("parish-mockmvc/getAndUpdateState/mongo.json")
     @Test void getAndUpdateState() throws Exception {
         String parish = "000000000000000000000001";
-        assertJson(mvc.perform(get(baseUrl() + "/" + parish + "/state"))
+        assertJson(mvc.perform(get(V1TestApi.PARISHES + "/" + parish + "/state"))
                 .andExpect(status().isOk()).andReturn(), parish);
         MvcResult updated = mvc.perform(put(baseUrl() + "/" + parish + "/state")
                         .header("X-Api-Key", KEY).contentType(MediaType.APPLICATION_JSON)

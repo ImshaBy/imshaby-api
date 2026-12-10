@@ -10,6 +10,7 @@ import by.imsha.infrastructure.persistence.parish.projection.ParishExpirationInf
 import by.imsha.validation.common.AvailableLocale;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
+import io.swagger.v3.oas.annotations.Operation;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -58,6 +59,8 @@ public class ParishController {
         return ResponseEntity.ok(managementService.updateParish(id, parishInfo));
     }
 
+    @Deprecated
+    @Operation(deprecated = true, description = "Аналога в v2 нет: использование в приложениях не найдено.")
     @GetMapping(value = "/{parishId}/state")
     public ResponseEntity<ParishStateInfo> getParishState(@PathVariable("parishId") String parishId) {
         return ResponseEntity.ok(managementService.getParishState(parishId));
@@ -83,6 +86,8 @@ public class ParishController {
         return ResponseEntity.ok(managementService.removeParish(id, cascade));
     }
 
+    @Deprecated
+    @Operation(deprecated = true, description = "Аналога в v2 нет: использование в приложениях не найдено.")
     @GetMapping("/user/{userId}")
     public ResponseEntity<Parish> retrieveParishByUser(@PathVariable("userId") String userId) {
         return ResponseEntity.ok(managementService.retrieveParishByUser(userId));
