@@ -73,6 +73,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class TelegramConnectionsControllerMockMvcIT {
     private static final String PATH = "/api/v2/volunteers/telegram-connections";
     private static final String FIXTURES = "feature/volunteer/telegram/v2/";
+    private static final String BOT_DATABASE = "imshaby-bot";
     private static final String JWKS_PATH = "/.well-known/jwks.json";
     private static final RSAKey SIGNING_KEY = signingKey();
 
@@ -104,7 +105,8 @@ class TelegramConnectionsControllerMockMvcIT {
 
     @BeforeEach
     void isolate() {
-        mongo.getCollection("users").deleteMany(new Document());
+        mongo.getMongoDatabaseFactory().getMongoDatabase(BOT_DATABASE)
+                .getCollection("users").deleteMany(new Document());
         caches.getCacheNames().forEach(name -> caches.getCache(name).clear());
         IDENTITY.resetAll();
         IDENTITY.stubFor(com.github.tomakehurst.wiremock.client.WireMock.get(urlEqualTo(JWKS_PATH))
@@ -112,13 +114,34 @@ class TelegramConnectionsControllerMockMvcIT {
     }
 
     @Test
-    @MongoData(FIXTURES + "returnsNormalizedConnectedEmails/mongo.json")
+    @MongoData(databases = @MongoData.Database(name = BOT_DATABASE,
+            fixtures = FIXTURES + "returnsNormalizedConnectedEmails/mongo.json"))
     void returnsNormalizedConnectedEmails() throws Exception {
         mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token("backoffice-app", List.of("Admin"))))
                 .andExpect(status().isOk())
                 .andExpect(header().string(HttpHeaders.CACHE_CONTROL, containsString("no-store")))
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
                 .andExpect(content().json(fixture("returnsNormalizedConnectedEmails"), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    @MongoData(value = FIXTURES + "readsUsersOnlyFromBotDatabase/mongo-api.json",
+            databases = @MongoData.Database(name = BOT_DATABASE,
+                    fixtures = FIXTURES + "readsUsersOnlyFromBotDatabase/mongo-bot.json"))
+    void readsUsersOnlyFromBotDatabase() throws Exception {
+        mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token("backoffice-app", List.of("Admin"))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json(fixture("readsUsersOnlyFromBotDatabase"), JsonCompareMode.STRICT));
+    }
+
+    @Test
+    @MongoData(FIXTURES + "returnsEmptyWhenOnlyApiDatabaseHasUsers/mongo.json")
+    void returnsEmptyWhenOnlyApiDatabaseHasUsers() throws Exception {
+        mvc.perform(get(PATH).header(HttpHeaders.AUTHORIZATION, "Bearer " + token("backoffice-app", List.of("Admin"))))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(content().json(fixture("returnsEmptyWhenOnlyApiDatabaseHasUsers"), JsonCompareMode.STRICT));
     }
 
     @Test

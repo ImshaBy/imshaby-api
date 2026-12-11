@@ -11,5 +11,13 @@ import java.lang.annotation.Target;
 @Retention(RetentionPolicy.RUNTIME)
 @ExtendWith(MongoDataLoader.class)
 public @interface MongoData {
-    String[] value();
+    String[] value() default {};
+
+    Database[] databases() default {};
+
+    @interface Database {
+        String name();
+
+        String[] fixtures();
+    }
 }

@@ -1,23 +1,37 @@
 package by.imsha.infrastructure.persistence.volunteer.repository;
 
-import by.imsha.infrastructure.persistence.volunteer.entity.TelegramUser;
-import org.springframework.data.mongodb.repository.Aggregation;
-import org.springframework.data.repository.Repository;
+import lombok.RequiredArgsConstructor;
+import org.bson.Document;
+import org.springframework.data.mongodb.MongoDatabaseFactory;
+import org.springframework.stereotype.Repository;
 
+import java.util.ArrayList;
 import java.util.List;
 
-public interface TelegramUserRepository extends Repository<TelegramUser, String> {
-    @Aggregation(pipeline = {
-            """
+@Repository
+@RequiredArgsConstructor
+public class TelegramUserRepository {
+    private static final String DATABASE = "imshaby-bot";
+    private static final String COLLECTION = "users";
+    private static final List<Document> CONNECTED_EMAILS_PIPELINE = List.of(
+            Document.parse("""
             { $match: { $expr: { $and: [
                 { $eq: ["$emailVerified", true] },
                 { $eq: [{ $type: "$email" }, "string"] }
             ] } } }
-            """,
-            "{ $project: { email: { $toLower: { $trim: { input: '$email' } } } } }",
-            "{ $match: { email: { $ne: '' } } }",
-            "{ $group: { _id: '$email' } }",
-            "{ $sort: { _id: 1 } }"
-    })
-    List<String> findConnectedEmails();
+            """),
+            Document.parse("{ $project: { email: { $toLower: { $trim: { input: '$email' } } } } }"),
+            Document.parse("{ $match: { email: { $ne: '' } } }"),
+            Document.parse("{ $group: { _id: '$email' } }"),
+            Document.parse("{ $sort: { _id: 1 } }")
+    );
+
+    private final MongoDatabaseFactory mongo;
+
+    public List<String> findConnectedEmails() {
+        return mongo.getMongoDatabase(DATABASE).getCollection(COLLECTION)
+                .aggregate(CONNECTED_EMAILS_PIPELINE)
+                .map(document -> document.getString("_id"))
+                .into(new ArrayList<>());
+    }
 }
