@@ -1,5 +1,6 @@
 package by.imsha.testing.mongo;
 
+import com.mongodb.client.MongoDatabase;
 import org.bson.Document;
 import org.junit.jupiter.api.extension.BeforeTestExecutionCallback;
 import org.junit.jupiter.api.extension.ExtensionContext;
@@ -19,8 +20,16 @@ public final class MongoDataLoader implements BeforeTestExecutionCallback {
     public void beforeTestExecution(ExtensionContext context) {
         var annotation = context.getRequiredTestMethod().getAnnotation(MongoData.class);
         var mongo = SpringExtension.getApplicationContext(context).getBean(MongoTemplate.class);
+        var factory = mongo.getMongoDatabaseFactory();
+        load(context, factory.getMongoDatabase(), annotation.value());
+        for (var database : annotation.databases()) {
+            load(context, factory.getMongoDatabase(database.name()), database.fixtures());
+        }
+    }
+
+    private void load(ExtensionContext context, MongoDatabase database, String[] paths) {
         var loadedFiles = new HashSet<String>();
-        for (String path : annotation.value()) {
+        for (String path : paths) {
             String file = path;
             try {
                 file = resolvePath(path, context);
@@ -38,7 +47,7 @@ public final class MongoDataLoader implements BeforeTestExecutionCallback {
                             || documents.stream().anyMatch(doc -> doc == null || doc.get("_id") == null)) {
                         throw new IllegalArgumentException("Expected a non-empty array with explicit _id values for " + collection);
                     }
-                    mongo.getCollection(collection).insertMany(documents);
+                    database.getCollection(collection).insertMany(documents);
                 }
             } catch (Exception exception) {
                 throw new IllegalStateException("Mongo fixture for " + context.getUniqueId() + ": " + file, exception);
