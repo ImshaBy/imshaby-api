@@ -1218,6 +1218,37 @@ class MassControllerMockMvcIT {
     }
 
     @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
+    @Test void weekCanOmitLanguageWithoutExcludingMasses() throws Exception {
+        JsonNode body = json.readTree(mvc.perform(get(URL + "/week")
+                        .param("parishId", "000000000000000000000001").param("date", "24-06-2024")
+                        .param("includeMassLanguage", "false"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        JsonNode hours = body.path("schedule").get(0).path("massHours");
+        assertThat(hours.size()).isEqualTo(4);
+        for (JsonNode hour : hours) {
+            assertThat(hour.path("data").get(0).has("langCode")).isFalse();
+        }
+        JsonNode guided = body.path("nav").path("guided");
+        assertThat(guided.has("lang")).isFalse();
+        assertThat(guided.has("online")).isTrue();
+        assertThat(guided.has("rorate")).isTrue();
+    }
+
+    @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
+    @Test void weekCanFilterByLanguageWithoutReturningIt() throws Exception {
+        JsonNode body = json.readTree(mvc.perform(get(URL + "/week")
+                        .param("parishId", "000000000000000000000001").param("date", "24-06-2024")
+                        .param("massLang", "pl").param("includeMassLanguage", "false"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        JsonNode hours = body.path("schedule").get(0).path("massHours");
+        assertThat(hours.size()).isEqualTo(1);
+        assertThat(hours.get(0).path("data").get(0).path("id").asText()).isEqualTo("000000000000000000000003");
+        assertThat(body.path("nav").path("selected").has("lang")).isFalse();
+    }
+
+    @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
     @Test void weekFiltersOnlineRorateAndLanguage() throws Exception {
         String parish = "000000000000000000000001";
         String matching = "000000000000000000000001";

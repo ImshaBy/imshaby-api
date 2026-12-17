@@ -2,6 +2,7 @@ package by.imsha.domain.dto;
 
 import by.imsha.serializers.CustomLocalDateTimeSerializer;
 import by.imsha.serializers.LocalDateSerializer;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import tools.jackson.databind.annotation.JsonSerialize;
 import lombok.Data;
 
@@ -15,6 +16,7 @@ import java.time.LocalDateTime;
 @Data
 public class MassInfo implements Serializable{
     private String id;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
     private String langCode;
     private MassParishInfo parish;
     private CityName city;

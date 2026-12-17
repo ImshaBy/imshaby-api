@@ -199,14 +199,20 @@ public class MassController {
                                                    @RequestParam(value = "online", defaultValue = "false") boolean online,
                                                    @RequestParam(value = "rorate", defaultValue = "false") boolean rorate,
                                                    @RequestParam(value = "massLang", required = false) String massLang,
+                                                   @Parameter(description = "При false ответ не содержит langCode и фильтры языка в nav. Параметр lang по-прежнему задаёт локаль.")
+                                                   @RequestParam(value = "includeMassLanguage", defaultValue = "true") boolean includeMassLanguage,
                                                    @RequestHeader(name = "x-show-pending", required = false, defaultValue = "false") boolean showPending) {
 
         LocalDate startDate = day == null ? dateTimeProvider.today() : day;
         if (StringUtils.isEmpty(parishId)) {
             cityId = defaultCityService.getCityIdOrDefault(cityId);
         }
-        return ResponseEntity.ok(deprecatedMassService.weekMasses(
-                cityId, parishId, startDate, online, rorate, massLang, showPending));
+        MassSchedule schedule = deprecatedMassService.weekMasses(
+                cityId, parishId, startDate, online, rorate, massLang, showPending);
+        if (!includeMassLanguage) {
+            schedule.omitMassLanguage();
+        }
+        return ResponseEntity.ok(schedule);
     }
 
     @GetMapping
@@ -224,7 +230,7 @@ public class MassController {
      * Расписание месс для парафии по ее API-ключу из параметра запроса
      *
      * @param paramsApiKey ключ парафии из параметра запроса (отличает этот эндпоинт от
-     *                     {@link MassController#weekMasses(String, LocalDate, String, boolean, boolean, String, boolean)} )
+     *                     {@link MassController#weekMasses} )
      */
     @Deprecated
     @Operation(hidden = true)
@@ -237,7 +243,7 @@ public class MassController {
      * Расписание месс для парафии по ее API-ключу из заголовка запроса
      *
      * @param apiKey ключ парафии из заголовка запроса (отличает этот эндпоинт от
-     *               {@link MassController#weekMasses(String, LocalDate, String, boolean, boolean, String, boolean)} )
+     *               {@link MassController#weekMasses} )
      */
     @Operation(description = "Возвращает расписание парафии по ключу из заголовка parish-week-api-key.",
             parameters = @Parameter(name = "apiKey", in = ParameterIn.QUERY, deprecated = true,
