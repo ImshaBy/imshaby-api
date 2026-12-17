@@ -22,7 +22,6 @@ import org.springframework.stereotype.Service;
 import java.text.Collator;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -63,11 +62,6 @@ public class MassWeekService {
                 .collect(Collectors.toList());
     }
 
-    private List<Mass> filterByMassLang(List<Mass> masses, String massLang) {
-        return masses.stream().filter(mass -> StringUtils.equals(mass.getLangCode(), massLang))
-                .collect(Collectors.toList());
-    }
-
     private List<Mass> filterOutRorateOnly(List<Mass> masses) {
         return masses.stream().filter(mass -> BooleanUtils.isTrue(mass.getRorate()))
                 .collect(Collectors.toList());
@@ -79,8 +73,14 @@ public class MassWeekService {
         return schedule.getSchedule();
     }
 
+    public MassSchedule adminWeek(String parishId, LocalDate startDate) {
+        List<Mass> masses = parishService.getParish(parishId).isPresent()
+                ? massDomainService.findActiveByParishId(parishId) : List.of();
+        return scheduleFactory.buildAdminWeek(masses, startDate).createSchedule();
+    }
+
     public MassSchedule weekMasses(String cityId, String parishId, LocalDate startDate,
-                                   boolean online, boolean rorate, String massLang, boolean showPending) {
+                                   boolean online, boolean rorate, boolean showPending) {
         List<Mass> masses;
         if (StringUtils.isNotEmpty(parishId)) {
             var parish = parishService.getParish(parishId)
@@ -101,9 +101,6 @@ public class MassWeekService {
         if (online) {
             masses = filterOutOnlyOnline(masses);
         }
-        if (StringUtils.isNotEmpty(massLang)) {
-            masses = filterByMassLang(masses, massLang);
-        }
         if (rorate) {
             masses = filterOutRorateOnly(masses);
         }
@@ -111,13 +108,12 @@ public class MassWeekService {
         MassSchedule schedule = scheduleFactory.build(masses, startDate);
         schedule.createSchedule();
         schedule.setNav(buildMassNavigation(schedule, cityId, parishId,
-                Boolean.toString(online), massLang, rorate));
+                Boolean.toString(online), rorate));
         return schedule;
     }
 
     public MassNav buildMassNavigationByFacetDistribution(final String cityId, final String parishId,
-                                                                                   final boolean online, final String massLang,
-                                                                                   final boolean rorate,
+                                                          final boolean online, final boolean rorate,
                                                           final Map<String, Map<String, Integer>> facetDistribution) {
         //--- Построение selected на основании переданных фильтров
         final TreeMap<String, MassFilterValue> selectedValuesMap = new TreeMap<>();
@@ -132,10 +128,6 @@ public class MassWeekService {
         }
         selectedValuesMap.put(MassFilterType.ONLINE.getName(), MassFilterValue.builder().type(MassFilterType.ONLINE)
                 .name(MassFilterType.ONLINE.getName()).value(Boolean.toString(online)).build());
-        if (StringUtils.isNotEmpty(massLang)) {
-            selectedValuesMap.put(MassFilterType.LANG.getName(), MassFilterValue.builder().type(MassFilterType.LANG)
-                    .name(MassFilterType.LANG.getName()).value(massLang).build());
-        }
         if (rorate) {
             selectedValuesMap.put(MassFilterType.RORATE.getName(), MassFilterValue.builder().type(MassFilterType.RORATE)
                     .name(MassFilterType.RORATE.getName()).value(String.valueOf(rorate)).build());
@@ -151,16 +143,6 @@ public class MassWeekService {
                 .forEach(value ->
                         massFilterValues.add(MassFilterValue.builder()
                                 .type(MassFilterType.ONLINE)
-                                .name(value)
-                                .value(value)
-                                .build())
-                );
-
-        facetDistribution.getOrDefault(SearchRecord.FilterableAttribute.LANG, Collections.emptyMap())
-                .keySet()
-                .forEach(value ->
-                        massFilterValues.add(MassFilterValue.builder()
-                                .type(MassFilterType.LANG)
                                 .name(value)
                                 .value(value)
                                 .build())
@@ -217,7 +199,7 @@ public class MassWeekService {
     }
 
     private MassNav buildMassNavigation(MassSchedule massSchedule, String cityId,
-                                       String parishId, String online, String massLang,
+                                       String parishId, String online,
                                        boolean rorate){
 
         MassNav nav = new MassNav();
@@ -234,13 +216,6 @@ public class MassWeekService {
                             .name(String.valueOf(massInfo.isOnline()))
                             .value(String.valueOf(massInfo.isOnline()))
                             .build();
-                    //значения lang определяются только на основе парафий, попавших в выборку
-                    // (а выборка, как минимум, по городу есть всегда)
-                    MassFilterValue langFilterValue = MassFilterValue.builder()
-                            .type(MassFilterType.LANG)
-                            .name(massInfo.getLangCode())
-                            .value(massInfo.getLangCode())
-                            .build();
                     //значения rorate определяются только на основе парафий, попавших в выборку
                     // (а выборка, как минимум, по городу есть всегда)
                     MassFilterValue rorateFilterValue = MassFilterValue.builder()
@@ -248,7 +223,7 @@ public class MassWeekService {
                             .name(String.valueOf(massInfo.isRorate()))
                             .value(String.valueOf(massInfo.isRorate()))
                             .build();
-                    return  Arrays.asList(onlineFilterValue, langFilterValue, rorateFilterValue);
+                    return List.of(onlineFilterValue, rorateFilterValue);
                 })
                 .flatMap(filterValues -> filterValues.stream())
                 .collect(Collectors.toSet());
@@ -300,10 +275,6 @@ public class MassWeekService {
         if(StringUtils.isNotEmpty(online)){
             selectedMap.put(MassFilterType.ONLINE.getName(), MassFilterValue.builder().type(MassFilterType.ONLINE)
                 .name(MassFilterType.ONLINE.getName()).value(online).build());
-        }
-        if(StringUtils.isNotEmpty(massLang)){
-            selectedMap.put(MassFilterType.LANG.getName(), MassFilterValue.builder().type(MassFilterType.LANG)
-                .name(MassFilterType.LANG.getName()).value(massLang).build());
         }
         if(rorate){
             selectedMap.put(MassFilterType.RORATE.getName(), MassFilterValue.builder().type(MassFilterType.RORATE)

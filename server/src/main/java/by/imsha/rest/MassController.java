@@ -7,6 +7,7 @@ import by.imsha.exception.InvalidDateIntervalException;
 import by.imsha.exception.ResourceNotFoundException;
 import by.imsha.features.mass.map.MassMapService;
 import by.imsha.features.mass.week.IndexedMassWeekService;
+import by.imsha.features.mass.week.MassWeekService;
 import by.imsha.properties.ImshaProperties;
 import by.imsha.rest.dto.MassCoordinatesResponse;
 import by.imsha.features.city.selection.DefaultCityService;
@@ -22,8 +23,11 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Triple;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.*;
@@ -59,6 +63,9 @@ public class MassController {
 
     @Autowired
     private IndexedMassWeekService indexedMassWeekService;
+
+    @Autowired
+    private MassWeekService massWeekService;
 
     @PostMapping
     public ResponseEntity<DeprecatedMass> createMass(@Valid @RequestBody final DeprecatedMass mass) {
@@ -184,11 +191,8 @@ public class MassController {
                                                                   @RequestParam(value = "date", required = false) LocalDate date,
                                                                   @RequestParam(value = "parishId", required = false) String parishId,
                                                                   @RequestParam(value = "online", defaultValue = "false") boolean onlineOnly,
-                                                                  @RequestParam(value = "rorate", defaultValue = "false") boolean rorateOnly,
-                                                                  @RequestParam(value = "massLang", required = false) String massLang,
-                                                                  //TODO show pending немного не вписывается, либо добавляем его в SearchRecord
-                                                                  @RequestHeader(name = "x-show-pending", required = false, defaultValue = "false") boolean showPending) {
-        return ResponseEntity.ok(indexedMassWeekService.search(cityId, date, parishId, onlineOnly, rorateOnly, massLang));
+                                                                  @RequestParam(value = "rorate", defaultValue = "false") boolean rorateOnly) {
+        return ResponseEntity.ok(indexedMassWeekService.search(cityId, date, parishId, onlineOnly, rorateOnly));
     }
 
     @GetMapping("/week")
@@ -198,21 +202,33 @@ public class MassController {
                                                    @RequestParam(value = "parishId", required = false) String parishId,
                                                    @RequestParam(value = "online", defaultValue = "false") boolean online,
                                                    @RequestParam(value = "rorate", defaultValue = "false") boolean rorate,
-                                                   @RequestParam(value = "massLang", required = false) String massLang,
-                                                   @Parameter(description = "При false ответ не содержит langCode и фильтры языка в nav. Параметр lang по-прежнему задаёт локаль.")
-                                                   @RequestParam(value = "includeMassLanguage", defaultValue = "true") boolean includeMassLanguage,
                                                    @RequestHeader(name = "x-show-pending", required = false, defaultValue = "false") boolean showPending) {
 
         LocalDate startDate = day == null ? dateTimeProvider.today() : day;
         if (StringUtils.isEmpty(parishId)) {
             cityId = defaultCityService.getCityIdOrDefault(cityId);
         }
-        MassSchedule schedule = deprecatedMassService.weekMasses(
-                cityId, parishId, startDate, online, rorate, massLang, showPending);
-        if (!includeMassLanguage) {
-            schedule.omitMassLanguage();
+        return ResponseEntity.ok(deprecatedMassService.weekMasses(
+                cityId, parishId, startDate, online, rorate, showPending));
+    }
+
+    @GetMapping("/admin/week")
+    @PreAuthorize("hasAnyRole('ADMIN', 'VOLUNTEER')")
+    @Operation(description = "Расписание одного прихода с языком каждой Мессы для администраторов и волонтёров.")
+    public ResponseEntity<MassSchedule> adminWeek(@RequestParam("parishId") String parishId,
+                                                   @DateTimeFormat(pattern = "dd-MM-yyyy")
+                                                   @RequestParam("date") LocalDate date) {
+        if (StringUtils.isBlank(parishId)) {
+            return ResponseEntity.badRequest().build();
         }
-        return ResponseEntity.ok(schedule);
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
+                .body(massWeekService.adminWeek(parishId, date));
+    }
+
+    @ExceptionHandler(AccessDeniedException.class)
+    public void propagateAccessDenied(AccessDeniedException exception) {
+        // Let Spring Security return 403 before the legacy MVC handler turns the denial into 500.
+        throw exception;
     }
 
     @GetMapping

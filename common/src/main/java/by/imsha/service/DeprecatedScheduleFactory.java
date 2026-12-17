@@ -27,6 +27,7 @@ import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 
 /**
  * @author Alena Misan
@@ -54,7 +55,16 @@ public class DeprecatedScheduleFactory {
     CityDomainService cityService;
 
     public MassSchedule build(List<Mass> masses, LocalDate startDate, LocalDate endDate) {
-        MassSchedule schedule =  new MassSchedule(startDate, massInfoMapper);
+        return build(masses, startDate, endDate, massInfoMapper::toMassInfo);
+    }
+
+    public MassSchedule buildAdminWeek(List<Mass> masses, LocalDate startDate) {
+        return build(masses, startDate, startDate.plusDays(7), massInfoMapper::toAdminMassInfo);
+    }
+
+    private MassSchedule build(List<Mass> masses, LocalDate startDate, LocalDate endDate,
+                               Function<Mass, MassInfo> toInfo) {
+        MassSchedule schedule = new MassSchedule(startDate, massInfoMapper);
         for (Mass mass : masses) {
             if (mass.isDeleted()) {
                 continue;
@@ -69,7 +79,7 @@ public class DeprecatedScheduleFactory {
             var rule = massCalendarMapper.toScheduleRule(mass.getCalendar());
             var occurrences = rule.occurrences(startDate, endDate, ServiceUtils.BEL_ZONE_ID).toList();
             if (!occurrences.isEmpty()) {
-                MassInfo info = massInfoMapper.toMassInfo(mass);
+                MassInfo info = toInfo.apply(mass);
                 if (!rule.monthly()) {
                     var legacy = deprecatedMassMapper.toDeprecatedMass(mass);
                     info.setDays(legacy.getDays());
@@ -104,7 +114,6 @@ public class DeprecatedScheduleFactory {
 
             final MassInfo massInfo = new MassInfo();
             massInfo.setId(resultItem.massId());
-            massInfo.setLangCode(resultItem.lang());
             massInfo.setCity(
                     cityNameCache.computeIfAbsent(
                             resultItem.city().id(),

@@ -79,16 +79,6 @@ public class MassSchedule implements Serializable {
         return combined;
     }
 
-    public void omitMassLanguage() {
-        nav.getSelected().remove(MassFilterType.LANG.getName());
-        nav.getGuided().remove(MassFilterType.LANG.getName());
-        for (MassDay day : schedule) {
-            for (MassDay.MassHour hour : day.getMassHours()) {
-                hour.getData().forEach(mass -> mass.setLangCode(null));
-            }
-        }
-    }
-
     public void populateOccurrence(MassInfo mass, LocalDateTime occurrence) {
         occurrencesByDate.computeIfAbsent(occurrence.toLocalDate(), date -> new HashMap<>())
                 .computeIfAbsent(occurrence.toLocalTime(), time -> new ArrayList<>())

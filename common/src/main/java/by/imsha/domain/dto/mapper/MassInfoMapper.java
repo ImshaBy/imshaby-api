@@ -3,6 +3,7 @@ package by.imsha.domain.dto.mapper;
 import by.imsha.domain.DeprecatedMass;
 import by.imsha.infrastructure.persistence.mass.entity.Mass;
 import by.imsha.infrastructure.persistence.parish.entity.Parish;
+import by.imsha.domain.dto.AdminMassInfo;
 import by.imsha.domain.dto.CityName;
 import by.imsha.domain.dto.MassInfo;
 import by.imsha.domain.dto.MassParishInfo;
@@ -10,6 +11,7 @@ import by.imsha.domain.dto.UpdateMassInfo;
 import by.imsha.domain.city.service.CityDomainService;
 import by.imsha.domain.parish.service.ParishDomainService;
 import by.imsha.utils.UserLocaleHolder;
+import org.mapstruct.InheritConfiguration;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 import org.mapstruct.MappingTarget;
@@ -44,6 +46,9 @@ public abstract class MassInfoMapper {
     @Mapping(source = "mass", target = "parish")
     @Mapping(source = "mass", target = "city")
     public abstract MassInfo toMassInfo(Mass mass);
+
+    @InheritConfiguration(name = "toMassInfo")
+    public abstract AdminMassInfo toAdminMassInfo(Mass mass);
 
     public abstract void updateMassFromDTO(UpdateMassInfo massInfo, @MappingTarget DeprecatedMass mass);
 
