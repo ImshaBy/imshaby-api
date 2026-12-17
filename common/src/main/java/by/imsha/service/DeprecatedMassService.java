@@ -37,8 +37,8 @@ public class DeprecatedMassService {
     }
 
     public MassSchedule weekMasses(String cityId, String parishId, LocalDate startDate,
-                                   boolean online, boolean rorate, String massLang, boolean showPending) {
-        return massService.weekMasses(cityId, parishId, startDate, online, rorate, massLang, showPending);
+                                   boolean online, boolean rorate, boolean showPending) {
+        return massService.weekMasses(cityId, parishId, startDate, online, rorate, showPending);
     }
 
     public DeprecatedMass createMass(DeprecatedMass mass) {

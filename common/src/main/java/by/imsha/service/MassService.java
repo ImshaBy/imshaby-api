@@ -135,8 +135,8 @@ public class MassService {
     }
 
     public MassSchedule weekMasses(String cityId, String parishId, LocalDate startDate,
-                                  boolean online, boolean rorate, String massLang, boolean showPending) {
-        return massWeekService.weekMasses(cityId, parishId, startDate, online, rorate, massLang, showPending);
+                                  boolean online, boolean rorate, boolean showPending) {
+        return massWeekService.weekMasses(cityId, parishId, startDate, online, rorate, showPending);
     }
 
 }

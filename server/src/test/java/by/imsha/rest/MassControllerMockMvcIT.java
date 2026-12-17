@@ -32,6 +32,7 @@ import org.springframework.cache.CacheManager;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -58,7 +59,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Testcontainers
@@ -1218,20 +1221,80 @@ class MassControllerMockMvcIT {
     }
 
     @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
-    @Test void weekFiltersOnlineRorateAndLanguage() throws Exception {
-        String parish = "000000000000000000000001";
-        String matching = "000000000000000000000001";
+    @Test void publicWeekIgnoresLanguageOptions() throws Exception {
         JsonNode body = json.readTree(mvc.perform(get(URL + "/week")
+                        .param("parishId", "000000000000000000000001").param("date", "24-06-2024")
+                        .param("includeMassLanguage", "true").param("massLang", "pl"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+
+        JsonNode hours = body.path("schedule").get(0).path("massHours");
+        assertThat(hours.size()).isEqualTo(4);
+        for (JsonNode hour : hours) {
+            assertThat(hour.path("data").get(0).has("langCode")).isFalse();
+        }
+        JsonNode guided = body.path("nav").path("guided");
+        assertThat(guided.has("lang")).isFalse();
+        assertThat(guided.has("online")).isTrue();
+        assertThat(guided.has("rorate")).isTrue();
+    }
+
+    @Test void adminWeekRequiresAnAuthorizedUser() throws Exception {
+        mvc.perform(get(URL + "/admin/week").param("parishId", "parish").param("date", "24-06-2024"))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get(URL + "/admin/week").param("parishId", "parish").param("date", "24-06-2024").header("x-api-key", KEY))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(URL + "/admin/week").param("parishId", "parish").param("date", "24-06-2024").with(jwt()))
+                .andExpect(status().isForbidden());
+    }
+
+    @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
+    @Test void adminWeekIncludesLanguageForAdminsAndVolunteers() throws Exception {
+        for (String role : List.of("ROLE_ADMIN", "ROLE_VOLUNTEER")) {
+            JsonNode body = json.readTree(mvc.perform(get(URL + "/admin/week")
+                            .with(jwt().authorities(new SimpleGrantedAuthority(role)))
+                            .param("parishId", "000000000000000000000001").param("date", "24-06-2024"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(body.path("startWeekDate").asText()).isEqualTo("06/24/2024");
+            JsonNode hours = body.path("schedule").get(0).path("massHours");
+            assertThat(hours.size()).isEqualTo(4);
+            assertThat(hours.get(0).path("data").get(0).path("langCode").asText()).isEqualTo("be");
+            assertThat(hours.get(2).path("data").get(0).path("langCode").asText()).isEqualTo("pl");
+        }
+    }
+
+    @MongoData("mass-mockmvc/weekIncludesPendingParishOnlyWhenRequested/mongo.json")
+    @Test void pendingParishLanguageIsOnlyAvailableInAdminWeek() throws Exception {
+        String parish = "000000000000000000000001";
+        JsonNode admin = json.readTree(mvc.perform(get(URL + "/admin/week")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_VOLUNTEER")))
+                        .param("parishId", parish).param("date", "24-06-2024"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(admin.at("/schedule/0/massHours/0/data/0/langCode").asText()).isEqualTo("be");
+
+        JsonNode site = json.readTree(mvc.perform(get(URL + "/week")
+                        .with(jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN")))
                         .param("parishId", parish).param("date", "24-06-2024")
+                        .param("includeMassLanguage", "true").header("x-show-pending", "true"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+        assertThat(site.at("/schedule/0/massHours/0/data/0/id").asText()).isEqualTo("000000000000000000000001");
+        assertThat(site.at("/schedule/0/massHours/0/data/0").has("langCode")).isFalse();
+        assertThat(site.at("/nav/guided").has("lang")).isFalse();
+    }
+
+    @MongoData("mass-mockmvc/weekFiltersOnlineRorateAndLanguage/mongo.json")
+    @Test void weekFiltersOnlineAndRorateOnly() throws Exception {
+        JsonNode body = json.readTree(mvc.perform(get(URL + "/week")
+                        .param("parishId", "000000000000000000000001").param("date", "24-06-2024")
                         .param("online", "true").param("rorate", "true").param("massLang", "be"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(body.path("schedule").size()).isEqualTo(1);
-        JsonNode data = body.path("schedule").get(0).path("massHours").get(0).path("data");
-        assertThat(data.size()).isEqualTo(1);
-        assertThat(data.get(0).path("id").asText()).isEqualTo(matching);
-        assertThat(body.path("nav").path("selected").path("online").path("value").asText()).isEqualTo("true");
-        assertThat(body.path("nav").path("selected").path("rorate").path("value").asText()).isEqualTo("true");
-        assertThat(body.path("nav").path("selected").path("lang").path("value").asText()).isEqualTo("be");
+        assertThat(body.path("schedule").get(0).path("massHours").size()).isEqualTo(2);
+        JsonNode selected = body.path("nav").path("selected");
+        assertThat(selected.path("online").path("value").asText()).isEqualTo("true");
+        assertThat(selected.path("rorate").path("value").asText()).isEqualTo("true");
+        assertThat(selected.has("lang")).isFalse();
     }
 
     @MongoData("mass-mockmvc/weekIncludesPendingParishOnlyWhenRequested/mongo.json")
@@ -1289,14 +1352,17 @@ class MassControllerMockMvcIT {
         when(meilisearchReader.searchAllMasses(argThat(filter -> filter != null
                         && Boolean.TRUE.equals(filter.online())
                         && Boolean.TRUE.equals(filter.rorate())
-                        && "be".equals(filter.lang()))))
-                .thenReturn(SearchResult.builder().hits(List.of(hit)).facetDistribution(Map.of()).build());
+                        && filter.lang() == null)))
+                .thenReturn(SearchResult.builder().hits(List.of(hit)).facetDistribution(Map.of("lang", Map.of("be", 1))).build());
         JsonNode result = json.readTree(mvc.perform(get(URL + "/week-indexed")
                         .cookie(new Cookie("cityId", city)).param("date", "24-06-2024")
                         .param("online", "true").param("rorate", "true").param("massLang", "be")
-                        .header("x-show-pending", "false"))
+                        .param("includeMassLanguage", "true").header("x-show-pending", "false"))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
         assertThat(result.path("schedule").size()).isEqualTo(1);
+        assertThat(result.at("/schedule/0/massHours/0/data/0").has("langCode")).isFalse();
+        assertThat(result.at("/nav/guided").has("lang")).isFalse();
+        assertThat(result.at("/nav/selected").has("lang")).isFalse();
     }
 
     @MongoData("mass-mockmvc/parishWeekQueryKeyReturnsSchedule/mongo.json")

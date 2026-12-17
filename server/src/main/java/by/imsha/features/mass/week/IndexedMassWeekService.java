@@ -32,7 +32,7 @@ public class IndexedMassWeekService {
     private final MassWeekService massWeekService;
 
     public MassSchedule search(String cityId, LocalDate date, String parishId, boolean onlineOnly,
-                               boolean rorateOnly, String massLang) {
+                               boolean rorateOnly) {
         final LocalDate dateFrom = Optional.ofNullable(date).orElseGet(dateTimeProvider::today);
         //за 7 дней (неделю), включая дату dateFrom
         final LocalDate dateTo = dateFrom.plusDays(6);
@@ -45,7 +45,6 @@ public class IndexedMassWeekService {
                 .dateTimeTo(LocalDateTime.of(dateTo, LocalTime.MAX).atOffset(BEL_ZONE_OFFSET))
                 .cityId(cityId)
                 .parishId(parishId)
-                .lang(massLang)
                 .rorate(rorate)
                 .online(online)
                 .build());
@@ -58,7 +57,7 @@ public class IndexedMassWeekService {
         massSchedule.createSchedule();
 
         final MassNav massNav = massWeekService.buildMassNavigationByFacetDistribution(cityId, parishId, onlineOnly,
-                massLang, rorateOnly, facetDistribution);
+                rorateOnly, facetDistribution);
 
         massSchedule.setNav(massNav);
 
