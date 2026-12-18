@@ -50,10 +50,13 @@ for (const p of parishes) {
   parishesInserted++;
 }
 
-// existing parishes without an address: fill it in from the sheet and drop the
-// "Дадаць адрас касцёла - " reminder from the name. Only touches an empty address.
+// existing parishes with missing data: fill in the address (and drop the
+// "Дадаць адрас касцёла - " reminder from the name) and the GPS from the sheet.
+// Each field is only written when it is empty in the database.
 const ADDRESS_UPDATES = [
-  { key: 'fash4auka', address: 'вул. Шасэйная, 58', ru: 'ул. Шоссейная, 58' },
+  { key: 'fash4auka', address: 'вул. Шасэйная, 58', ru: 'ул. Шоссейная, 58',
+    gps: { latitude: 54.14778267387875, longitude: 30.491786315890074 } },
+  // the sheet's GPS for Шклоў points to Чавусы, so it is not taken
   { key: 'shklou', address: 'вул. Ленінская, 12б', ru: 'ул. Ленинская, 12б' },
 ];
 const MARKER = /^Дадаць адрас касцёла\s*-\s*/;
@@ -61,11 +64,17 @@ let addressesUpdated = 0;
 for (const u of ADDRESS_UPDATES) {
   const p = db.parish.findOne({ key: u.key });
   if (!p) { print(`  address update: parish ${u.key} not found`); continue; }
-  if (p.address) { print(`  address update: ${u.key} already has address "${p.address}", left as is`); continue; }
-  const set = { address: u.address, 'localizedInfo.ru.address': u.ru, lastModifiedDate: now };
-  if (MARKER.test(p.name || '')) set.name = p.name.replace(MARKER, '');
-  const ruName = p.localizedInfo && p.localizedInfo.ru && p.localizedInfo.ru.name;
-  if (ruName && MARKER.test(ruName)) set['localizedInfo.ru.name'] = ruName.replace(MARKER, '');
+  const set = {};
+  if (!p.address) {
+    set.address = u.address;
+    set['localizedInfo.ru.address'] = u.ru;
+    if (MARKER.test(p.name || '')) set.name = p.name.replace(MARKER, '');
+    const ruName = p.localizedInfo && p.localizedInfo.ru && p.localizedInfo.ru.name;
+    if (ruName && MARKER.test(ruName)) set['localizedInfo.ru.name'] = ruName.replace(MARKER, '');
+  }
+  if (u.gps && !(p.gps && p.gps.latitude && p.gps.longitude)) set.gps = u.gps;
+  if (!Object.keys(set).length) { print(`  address update: ${u.key} already complete, left as is`); continue; }
+  set.lastModifiedDate = now;
   print(`  address update: ${u.key} ${JSON.stringify(set)}`);
   if (APPLY) db.parish.updateOne({ _id: p._id }, { $set: set });
   addressesUpdated++;
