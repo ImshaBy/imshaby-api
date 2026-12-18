@@ -8678,5 +8678,117 @@
    }
   },
   "_class": "by.imsha.domain.City"
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000001"
+  },
+  "key": "milyuntsy",
+  "name": "Мілюнцы, Браслаўскі раён, Віцебская вобласць",
+  "localizedInfo": {
+   "ru": {
+    "name": "Милюнцы, Браславский район, Витебская область",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000001",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "en": {
+    "name": "Milyuntsy, Vitebsk region, Braslau district",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000001",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "pl": {
+    "name": "Miluńce, Brasławski rejon, Witebski obwód",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000001",
+    "_class": "by.imsha.domain.LocalizedCity"
+   }
+  },
+  "_class": "by.imsha.domain.City"
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000002"
+  },
+  "key": "vaydatsishki",
+  "name": "Вайдацішкі, Астравецкі раён, Гродзенская вобласць",
+  "localizedInfo": {
+   "ru": {
+    "name": "Войдатишки, Островецкий район, Гродненская область",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000002",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "en": {
+    "name": "Vaydatsishki, Grodna region, Astravets district",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000002",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "pl": {
+    "name": "Wojdaciszki, Astravetski rejon, Grodzieński obwód",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000002",
+    "_class": "by.imsha.domain.LocalizedCity"
+   }
+  },
+  "_class": "by.imsha.domain.City"
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000003"
+  },
+  "key": "zhyrmuny",
+  "name": "Жырмуны, Воранаўскі раён, Гродзенская вобласць",
+  "localizedInfo": {
+   "ru": {
+    "name": "Жирмуны, Вороновский район, Гродненская область",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000003",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "en": {
+    "name": "Zhyrmuny, Grodna region, Voranava district",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000003",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "pl": {
+    "name": "Żyrmuny, Voranauski rejon, Grodzieński obwód",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000003",
+    "_class": "by.imsha.domain.LocalizedCity"
+   }
+  },
+  "_class": "by.imsha.domain.City"
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000004"
+  },
+  "key": "kanstantsinava_myadzel",
+  "name": "Канстанцінава, Мядзельскі раён, Мінская вобласць",
+  "localizedInfo": {
+   "ru": {
+    "name": "Константиново, Мядельский район, Минская область",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000004",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "en": {
+    "name": "Kanstantsinava, Minsk region, Myadzel district",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000004",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "pl": {
+    "name": "Konstantynowo, Myadzelski rejon, Miński obwód",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000004",
+    "_class": "by.imsha.domain.LocalizedCity"
+   }
+  },
+  "_class": "by.imsha.domain.City"
  }
 ]

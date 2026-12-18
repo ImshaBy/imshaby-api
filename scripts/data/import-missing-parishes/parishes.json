@@ -14210,5 +14210,181 @@
    "latitude": 52.371221,
    "longitude": 30.389198
   }
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000005"
+  },
+  "state": "INITIAL",
+  "name": "Парафія Святога Якуба",
+  "shortName": "Святога Якуба",
+  "address": "в. Мілюнцы, 7Б",
+  "key": "milyuntsy",
+  "updatePeriodInDays": 7,
+  "localizedInfo": {
+   "ru": {
+    "name": "Приход Святого Иакова",
+    "shortName": "Святого Иакова",
+    "address": "д. Милюнцы, 7Б",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000005",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "en": {
+    "name": "Parish of Saint James",
+    "shortName": "Parish of Saint James",
+    "address": "",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000005",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "pl": {
+    "name": "Parafia Świętego Jakuba",
+    "shortName": "Świętego Jakuba",
+    "address": "",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000005",
+    "_class": "by.imsha.domain.LocalizedParish"
+   }
+  },
+  "needUpdate": false,
+  "cityId": "6b2477801a2b3d0000000001",
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 55.528783,
+   "longitude": 26.761232
+  }
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000006"
+  },
+  "state": "INITIAL",
+  "name": "Парафія Святой Марыі Магдалены",
+  "shortName": "Святой Марыі Магдалены",
+  "address": "",
+  "key": "vaydatsishki",
+  "updatePeriodInDays": 7,
+  "localizedInfo": {
+   "ru": {
+    "name": "Приход Святой Марии Магдалины",
+    "shortName": "Святой Марии Магдалины",
+    "address": "",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000006",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "en": {
+    "name": "Parish of Saint Mary Magdalene",
+    "shortName": "Parish of Saint Mary Magdalene",
+    "address": "",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000006",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "pl": {
+    "name": "Parafia Świętej Marii Magdaleny",
+    "shortName": "Świętej Marii Magdaleny",
+    "address": "",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000006",
+    "_class": "by.imsha.domain.LocalizedParish"
+   }
+  },
+  "needUpdate": false,
+  "cityId": "6b2477801a2b3d0000000002",
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 54.794087,
+   "longitude": 25.79701
+  }
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000007"
+  },
+  "state": "INITIAL",
+  "name": "Парафія Узвышэння Святога Крыжа",
+  "shortName": "Узвышэння Святога Крыжа",
+  "address": "вул. Савецкая, 45А",
+  "key": "zhyrmuny",
+  "updatePeriodInDays": 7,
+  "localizedInfo": {
+   "ru": {
+    "name": "Приход Воздвижения Святого Креста",
+    "shortName": "Воздвижения Святого Креста",
+    "address": "ул. Советская, 45А",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000007",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "en": {
+    "name": "Parish of the Exaltation of the Holy Cross",
+    "shortName": "Parish of the Exaltation of the Holy Cross",
+    "address": "",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000007",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "pl": {
+    "name": "Parafia Podwyższenia Świętego Krzyża",
+    "shortName": "Podwyższenia Świętego Krzyża",
+    "address": "",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000007",
+    "_class": "by.imsha.domain.LocalizedParish"
+   }
+  },
+  "needUpdate": false,
+  "cityId": "6b2477801a2b3d0000000003",
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 54.020707,
+   "longitude": 25.220821
+  }
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3d0000000008"
+  },
+  "state": "INITIAL",
+  "name": "Парафія Унебаўзяцця Найсвяцейшай Панны Марыі",
+  "shortName": "Унебаўзяцця Найсвяцейшай Панны Марыі",
+  "address": "вул. Савецкая, 23",
+  "key": "kanstantsinava_myadzel",
+  "updatePeriodInDays": 7,
+  "localizedInfo": {
+   "ru": {
+    "name": "Приход Успения Пресвятой Девы Марии",
+    "shortName": "Успения Пресвятой Девы Марии",
+    "address": "ул. Советская, 23",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3d0000000008",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "en": {
+    "name": "Parish of the Assumption of the Blessed Virgin Mary",
+    "shortName": "Parish of the Assumption of the Blessed Virgin Mary",
+    "address": "",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3d0000000008",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "pl": {
+    "name": "Parafia Wniebowzięcia Najświętszej Maryi Panny",
+    "shortName": "Wniebowzięcia Najświętszej Maryi Panny",
+    "address": "",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3d0000000008",
+    "_class": "by.imsha.domain.LocalizedParish"
+   }
+  },
+  "needUpdate": false,
+  "cityId": "6b2477801a2b3d0000000004",
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 54.916687,
+   "longitude": 26.44695
+  }
  }
 ]
