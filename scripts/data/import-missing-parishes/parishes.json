@@ -12225,7 +12225,11 @@
   },
   "needUpdate": false,
   "cityId": "6b2477801a2b3c000000010d",
-  "_class": "by.imsha.domain.Parish"
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 52.056517,
+   "longitude": 27.215495
+  }
  },
  {
   "_id": {
@@ -12265,7 +12269,11 @@
   },
   "needUpdate": false,
   "cityId": "6b2477801a2b3c000000010e",
-  "_class": "by.imsha.domain.Parish"
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 52.186534,
+   "longitude": 25.144348
+  }
  },
  {
   "_id": {
@@ -12525,7 +12533,11 @@
   },
   "needUpdate": false,
   "cityId": "650d1aebe7059a2ae5f8f32e",
-  "_class": "by.imsha.domain.Parish"
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 52.103098,
+   "longitude": 23.716907
+  }
  },
  {
   "_id": {
