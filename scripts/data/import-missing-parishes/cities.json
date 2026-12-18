@@ -8678,33 +8678,5 @@
    }
   },
   "_class": "by.imsha.domain.City"
- },
- {
-  "_id": {
-   "$oid": "6b2477801a2b3c0000000137"
-  },
-  "key": "svetlagorsk",
-  "name": "Светлагорск, Гомельская вобласць",
-  "localizedInfo": {
-   "ru": {
-    "name": "Светлогорск, Гомельская область",
-    "lang": "ru",
-    "originObjId": "6b2477801a2b3c0000000137",
-    "_class": "by.imsha.domain.LocalizedCity"
-   },
-   "en": {
-    "name": "Svetlahorsk, Gomel region",
-    "lang": "en",
-    "originObjId": "6b2477801a2b3c0000000137",
-    "_class": "by.imsha.domain.LocalizedCity"
-   },
-   "pl": {
-    "name": "Swietłahorsk, Gomelski obwód",
-    "lang": "pl",
-    "originObjId": "6b2477801a2b3c0000000137",
-    "_class": "by.imsha.domain.LocalizedCity"
-   }
-  },
-  "_class": "by.imsha.domain.City"
  }
 ]

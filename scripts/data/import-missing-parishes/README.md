@@ -6,8 +6,8 @@
 | Файл | Что внутри |
 |---|---|
 | `import.js` | mongosh-скрипт импорта (идемпотентный) |
-| `cities.json` | 311 новых населённых пунктов (Extended JSON) |
-| `parishes.json` | 324 новых прихода в статусе `INITIAL` (Extended JSON) |
+| `cities.json` | 310 новых населённых пунктов (Extended JSON) |
+| `parishes.json` | 323 новых прихода в статусе `INITIAL` (Extended JSON) |
 | `report.csv` | построчный отчёт: строка таблицы → key, названия, переводы, адрес, GPS, источник перевода |
 | `cities_report.csv` | новые населённые пункты с переводами |
 
@@ -32,7 +32,7 @@ docker exec -w /tmp/imp <mongo-container> mongosh imshaby --quiet --eval "apply=
 - `lastModifiedDate` и `lastConfirmRelevance` ставятся в момент запуска;
 - повторный запуск ничего не дублирует.
 
-Локальная проверка на копии базы (снимок около 9 дней назад): 197 → 508 городов, 267 → 591 приход.
+Проверено на снимке production от 18.12.2026: 198 → 508 городов, 267 → 590 приходов.
 Дублей `key` нет, у каждого нового прихода `cityId` указывает на существующий город.
 
 ## Как сформированы данные
@@ -76,7 +76,7 @@ docker exec -w /tmp/imp <mongo-container> mongosh imshaby --quiet --eval "apply=
 - Пустой адрес оставлен пустым: у 127 строк его нет в таблице, ничего не придумывалось.
 - `updatePeriodInDays: 7`, `needUpdate: false`, `state: INITIAL`.
 
-## Что НЕ импортировано (16 строк), нужно решение
+## Что НЕ импортировано (17 строк), нужно решение
 
 | Строка | Пункт | Причина |
 |---|---|---|
@@ -96,6 +96,7 @@ docker exec -w /tmp/imp <mongo-container> mongosh imshaby --quiet --eval "apply=
 | minsk:32 | Фашчаўка | уже есть: `fash4auka`; скрипт дописывает ему адрес (см. ниже) |
 | minsk:33 | Шклоў | уже есть: `shklou`; скрипт дописывает ему адрес (см. ниже) |
 | minsk:35 | Радашковічы | уже есть: `radashkovi4y` |
+| pinsk:51 | Светлагорск | уже есть: `svetlagorsk` (заведён на production после выгрузки таблицы) |
 
 ## Адреса существующих приходов
 

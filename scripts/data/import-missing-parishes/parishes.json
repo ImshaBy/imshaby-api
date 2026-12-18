@@ -14198,49 +14198,5 @@
    "latitude": 52.371221,
    "longitude": 30.389198
   }
- },
- {
-  "_id": {
-   "$oid": "6b2477801a2b3c000000027b"
-  },
-  "state": "INITIAL",
-  "name": "Парафія Узвышэння Святога Крыжа",
-  "shortName": "Узвышэння Святога Крыжа",
-  "address": "вул. Савецкая, 76А",
-  "key": "svetlagorsk",
-  "updatePeriodInDays": 7,
-  "localizedInfo": {
-   "ru": {
-    "name": "Приход Воздвижения Святого Креста",
-    "shortName": "Воздвижения Святого Креста",
-    "address": "ул. Советская, 76А",
-    "lang": "ru",
-    "originObjId": "6b2477801a2b3c000000027b",
-    "_class": "by.imsha.domain.LocalizedParish"
-   },
-   "en": {
-    "name": "Parish of the Exaltation of the Holy Cross",
-    "shortName": "Parish of the Exaltation of the Holy Cross",
-    "address": "",
-    "lang": "en",
-    "originObjId": "6b2477801a2b3c000000027b",
-    "_class": "by.imsha.domain.LocalizedParish"
-   },
-   "pl": {
-    "name": "Parafia Podwyższenia Świętego Krzyża",
-    "shortName": "Podwyższenia Świętego Krzyża",
-    "address": "",
-    "lang": "pl",
-    "originObjId": "6b2477801a2b3c000000027b",
-    "_class": "by.imsha.domain.LocalizedParish"
-   }
-  },
-  "needUpdate": false,
-  "cityId": "6b2477801a2b3c0000000137",
-  "_class": "by.imsha.domain.Parish",
-  "gps": {
-   "latitude": 52.635703,
-   "longitude": 29.755255
-  }
  }
 ]
