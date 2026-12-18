@@ -50,7 +50,29 @@ for (const p of parishes) {
   parishesInserted++;
 }
 
+// existing parishes without an address: fill it in from the sheet and drop the
+// "Дадаць адрас касцёла - " reminder from the name. Only touches an empty address.
+const ADDRESS_UPDATES = [
+  { key: 'fash4auka', address: 'вул. Шасэйная, 58', ru: 'ул. Шоссейная, 58' },
+  { key: 'shklou', address: 'вул. Ленінская, 12б', ru: 'ул. Ленинская, 12б' },
+];
+const MARKER = /^Дадаць адрас касцёла\s*-\s*/;
+let addressesUpdated = 0;
+for (const u of ADDRESS_UPDATES) {
+  const p = db.parish.findOne({ key: u.key });
+  if (!p) { print(`  address update: parish ${u.key} not found`); continue; }
+  if (p.address) { print(`  address update: ${u.key} already has address "${p.address}", left as is`); continue; }
+  const set = { address: u.address, 'localizedInfo.ru.address': u.ru, lastModifiedDate: now };
+  if (MARKER.test(p.name || '')) set.name = p.name.replace(MARKER, '');
+  const ruName = p.localizedInfo && p.localizedInfo.ru && p.localizedInfo.ru.name;
+  if (ruName && MARKER.test(ruName)) set['localizedInfo.ru.name'] = ruName.replace(MARKER, '');
+  print(`  address update: ${u.key} ${JSON.stringify(set)}`);
+  if (APPLY) db.parish.updateOne({ _id: p._id }, { $set: set });
+  addressesUpdated++;
+}
+
 print(`cities:   ${citiesInserted} ${APPLY ? 'inserted' : 'to insert'}, ${citiesExisting} already present`);
 print(`parishes: ${parishesInserted} ${APPLY ? 'inserted' : 'to insert'}, ${parishesExisting} already present`);
+print(`addresses: ${addressesUpdated} ${APPLY ? "updated" : "to update"}`);
 if (missingCity.length) print(`parishes skipped, city not found: ${missingCity.join(', ')}`);
 if (!APPLY) print('Dry run only. Re-run with --eval "apply=true" to write.');
