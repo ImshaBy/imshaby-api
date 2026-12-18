@@ -14386,5 +14386,49 @@
    "latitude": 54.916687,
    "longitude": 26.44695
   }
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3e0000000002"
+  },
+  "state": "INITIAL",
+  "name": "Капліца",
+  "shortName": "Капліца",
+  "address": "",
+  "key": "navaselki_smargon",
+  "updatePeriodInDays": 7,
+  "localizedInfo": {
+   "ru": {
+    "name": "Часовня",
+    "shortName": "Часовня",
+    "address": "",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3e0000000002",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "en": {
+    "name": "Chapel",
+    "shortName": "Chapel",
+    "address": "",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3e0000000002",
+    "_class": "by.imsha.domain.LocalizedParish"
+   },
+   "pl": {
+    "name": "Kaplica",
+    "shortName": "Kaplica",
+    "address": "",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3e0000000002",
+    "_class": "by.imsha.domain.LocalizedParish"
+   }
+  },
+  "needUpdate": false,
+  "cityId": "6b2477801a2b3e0000000001",
+  "_class": "by.imsha.domain.Parish",
+  "gps": {
+   "latitude": 54.586644,
+   "longitude": 26.63865
+  }
  }
 ]

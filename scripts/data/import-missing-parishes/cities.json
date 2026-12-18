@@ -8790,5 +8790,33 @@
    }
   },
   "_class": "by.imsha.domain.City"
+ },
+ {
+  "_id": {
+   "$oid": "6b2477801a2b3e0000000001"
+  },
+  "key": "navaselki_smargon",
+  "name": "Навасёлкі, Смаргонскі раён, Гродзенская вобласць",
+  "localizedInfo": {
+   "ru": {
+    "name": "Новосёлки, Сморгонский район, Гродненская область",
+    "lang": "ru",
+    "originObjId": "6b2477801a2b3e0000000001",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "en": {
+    "name": "Navasyolki, Grodna region, Smarhon district",
+    "lang": "en",
+    "originObjId": "6b2477801a2b3e0000000001",
+    "_class": "by.imsha.domain.LocalizedCity"
+   },
+   "pl": {
+    "name": "Nowosiółki, Rejon Smarhoński, Grodzieński obwód",
+    "lang": "pl",
+    "originObjId": "6b2477801a2b3e0000000001",
+    "_class": "by.imsha.domain.LocalizedCity"
+   }
+  },
+  "_class": "by.imsha.domain.City"
  }
 ]
