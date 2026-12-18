@@ -56,8 +56,10 @@ for (const p of parishes) {
 const ADDRESS_UPDATES = [
   { key: 'fash4auka', address: 'вул. Шасэйная, 58', ru: 'ул. Шоссейная, 58',
     gps: { latitude: 54.14778267387875, longitude: 30.491786315890074 } },
-  // the sheet's GPS for Шклоў points to Чавусы, so it is not taken
-  { key: 'shklou', address: 'вул. Ленінская, 12б', ru: 'ул. Ленинская, 12б' },
+  // the sheet's GPS for Шклоў is the Чавусы church (copied from 4avusy); the point below is
+  // the Catholic church on Ленінская street in Шклоў from OpenStreetMap
+  { key: 'shklou', address: 'вул. Ленінская, 12б', ru: 'ул. Ленинская, 12б',
+    gps: { latitude: 54.1965007, longitude: 30.301543 } },
 ];
 const MARKER = /^Дадаць адрас касцёла\s*-\s*/;
 let addressesUpdated = 0;
