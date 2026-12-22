@@ -1,2 +1,2 @@
 #!/bin/sh
-exec java -XX:MaxRAMPercentage=85 -XX:MinRAMPercentage=85 -jar /opt/app/app.jar
+exec java -XX:MaxRAMPercentage=60 -XX:MinRAMPercentage=60 -jar /opt/app/app.jar
